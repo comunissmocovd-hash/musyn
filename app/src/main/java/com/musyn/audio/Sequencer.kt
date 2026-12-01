@@ -157,6 +157,7 @@ object Sequencer {
             val on = idea.onsets()
             val base = idea.playback.tempo.toDouble().coerceIn(20.0, 400.0)
             times.add(0.0); bpms.add(base)
+            rebuild()
             var current = base
             var lastSet = base
             var i = 0
