@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.musyn.PlayOrderTest" tests="4" skipped="0" failures="0" errors="0" timestamp="2026-12-01T12:24:10" hostname="runnervm3lb7s" time="0.003">
+  <properties/>
+  <testcase name="simpleRepeat" classname="com.musyn.PlayOrderTest" time="0.002"/>
+  <testcase name="dalSegnoAlCoda" classname="com.musyn.PlayOrderTest" time="0.0"/>
+  <testcase name="daCapoAlFine" classname="com.musyn.PlayOrderTest" time="0.001"/>
+  <testcase name="repeatsAndVoltas" classname="com.musyn.PlayOrderTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

@@ -1,0 +1,18 @@
+X:1
+T:Ejemplo: Piano con repetición
+N:Ejemplo de anacrusa, doble pentagrama y casillas de repetición.
+M:4/4
+L:1/16
+Q:1/4=100
+%%score {1 2}
+V:1 clef=treble
+V:2 clef=bass
+K:C
+V:1
+[Q:1/4=100] "^Intro"!mp!G4 | |: "^[A]"("C"c4 e4 d4 c4) | "G7"[Bd]8 .G4 !crescendo(!!accent!"Am"A4 | [1 "C"[ce]12 z4!crescendo)! :|
+w: * * * * * * * * *
+[2 "^rit."!f!"F"[Ac]8 "G7"e4 !fermata!"C"g4 |]
+w: * * *
+V:2
+z4 | [C,G,]8 G,,8 | [G,,F,]16 | [C,G,]12 z4 |
+[F,,C,]8 G,,8 |]

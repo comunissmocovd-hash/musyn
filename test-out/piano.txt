@@ -1,0 +1,14 @@
+Ejemplo: Piano con repetición
+Clave de sol · Do mayor · 4/4 · ♩ = 100
+
+Notas: Ejemplo de anacrusa, doble pentagrama y casillas de repetición.
+
+
+Intro
+  0 | %
+
+[A]
+  1 | C   (|:)
+  2 | G7 Am
+  3 | C   (1., :|)
+  4 | F G7 C   (2.)

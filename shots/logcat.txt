@@ -1,0 +1,52 @@
+12-01 12:25:41.535  2621  2682 I Musyn   : Banco de sonidos cargado en 642 ms
+12-01 12:25:51.759  3549  3643 I Musyn   : Banco de sonidos cargado en 381 ms
+12-01 12:26:02.705  4319  4369 I Musyn   : Banco de sonidos cargado en 428 ms
+12-01 12:26:12.847  4681  4720 I Musyn   : Banco de sonidos cargado en 343 ms
+12-01 12:26:22.036  4955  4989 I Musyn   : Banco de sonidos cargado en 239 ms
+12-01 12:26:31.527  5132  5155 I Musyn   : Banco de sonidos cargado en 1221 ms
+12-01 12:26:35.021  5132  5222 I Musyn   : SoundFont ok (1 notas, 1300 ms)
+12-01 12:26:40.440  5484  5616 I Musyn   : Banco de sonidos cargado en 409 ms
+12-01 12:26:49.615  5922  5947 I Musyn   : Banco de sonidos cargado en 354 ms
+12-01 12:26:53.928  5922  5984 I Musyn   : SoundFont ok (1 notas, 1300 ms)
+12-01 12:26:58.579  6430  6468 I Musyn   : Banco de sonidos cargado en 1020 ms
+12-01 12:27:07.640  6581  6626 I Musyn   : Banco de sonidos cargado en 653 ms
+12-01 12:27:15.657  6742  6762 I Musyn   : Banco de sonidos cargado en 370 ms
+12-01 12:27:24.201  6862  6882 I Musyn   : Banco de sonidos cargado en 469 ms
+12-01 12:27:32.996  6926  6946 I Musyn   : Banco de sonidos cargado en 122 ms
+12-01 12:27:40.677  6989  7009 I Musyn   : Banco de sonidos cargado en 240 ms
+12-01 12:27:47.254  7042  7062 I Musyn   : Banco de sonidos cargado en 133 ms
+12-01 12:27:50.501  7042  7076 I Musyn   : SoundFont ok (1 notas, 1300 ms)
+12-01 12:27:54.722  7098  7119 I Musyn   : Banco de sonidos cargado en 117 ms
+12-01 12:28:03.313  7098  7247 I Musyn   : SoundFont ok (1 notas, 1300 ms)
+12-01 12:28:03.993  7098  7255 I Musyn   : SoundFont ok (1 notas, 1300 ms)
+12-01 12:28:04.673  7098  7262 I Musyn   : SoundFont ok (1 notas, 1300 ms)
+12-01 12:28:05.353  7098  7269 I Musyn   : SoundFont ok (1 notas, 1300 ms)
+12-01 12:28:06.033  7098  7276 I Musyn   : SoundFont ok (1 notas, 1300 ms)
+12-01 12:28:07.877  7098  7283 I Musyn   : SoundFont ok (1 notas, 1300 ms)
+12-01 12:28:09.565  7319  7339 I Musyn   : Banco de sonidos cargado en 140 ms
+12-01 12:28:15.959  7375  7394 I Musyn   : Banco de sonidos cargado en 115 ms
+12-01 12:28:17.243  7375  7409 I Musyn   : SoundFont ok (1 notas, 1300 ms)
+12-01 12:28:17.265  7375  7412 I Musyn   : SoundFont ok (2 notas, 1300 ms)
+12-01 12:28:17.304  7375  7414 I Musyn   : SoundFont ok (3 notas, 1300 ms)
+12-01 12:28:17.314  7375  7417 I Musyn   : SoundFont ok (1 notas, 1300 ms)
+12-01 12:28:17.330  7375  7419 I Musyn   : SoundFont ok (1 notas, 1300 ms)
+12-01 12:28:17.340  7375  7422 I Musyn   : SoundFont ok (1 notas, 1300 ms)
+12-01 12:28:17.349  7375  7424 I Musyn   : SoundFont ok (1 notas, 1300 ms)
+12-01 12:28:17.376  7375  7427 I Musyn   : SoundFont ok (1 notas, 1300 ms)
+12-01 12:28:17.393  7375  7429 I Musyn   : SoundFont ok (1 notas, 1300 ms)
+12-01 12:28:17.411  7375  7431 I Musyn   : SoundFont ok (1 notas, 1300 ms)
+12-01 12:28:17.423  7375  7433 I Musyn   : SoundFont ok (1 notas, 1300 ms)
+12-01 12:28:17.435  7375  7435 I Musyn   : SoundFont ok (1 notas, 1300 ms)
+12-01 12:28:17.458  7375  7437 I Musyn   : SoundFont ok (1 notas, 1300 ms)
+12-01 12:28:17.508  7375  7439 I Musyn   : SoundFont ok (1 notas, 1300 ms)
+12-01 12:28:17.543  7375  7442 I Musyn   : SoundFont ok (2 notas, 1300 ms)
+12-01 12:28:17.591  7375  7444 I Musyn   : SoundFont ok (2 notas, 1300 ms)
+12-01 12:28:17.622  7375  7446 I Musyn   : SoundFont ok (2 notas, 1300 ms)
+12-01 12:28:17.649  7375  7448 I Musyn   : SoundFont ok (1 notas, 1300 ms)
+12-01 12:28:17.675  7375  7450 I Musyn   : SoundFont ok (1 notas, 1300 ms)
+12-01 12:28:17.724  7375  7452 I Musyn   : SoundFont ok (1 notas, 1300 ms)
+12-01 12:28:17.782  7375  7454 I Musyn   : SoundFont ok (1 notas, 1300 ms)
+12-01 12:28:17.975  7375  7375 I Musyn   : Autoprueba ok
+12-01 12:28:19.799  7375  7456 I Musyn   : SoundFont ok (1 notas, 1300 ms)
+12-01 12:28:24.471  7476  7495 I Musyn   : Banco de sonidos cargado en 94 ms
+12-01 12:28:24.538  7476  7476 I Musyn   : PNG de prueba escrito

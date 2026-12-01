@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.musyn.SequencerTest" tests="4" skipped="0" failures="0" errors="0" timestamp="2026-12-01T12:24:10" hostname="runnervm3lb7s" time="0.046">
+  <properties/>
+  <testcase name="startFromMiddle" classname="com.musyn.SequencerTest" time="0.002"/>
+  <testcase name="tempoTiming" classname="com.musyn.SequencerTest" time="0.001"/>
+  <testcase name="compoundAndAmalgam" classname="com.musyn.SequencerTest" time="0.034"/>
+  <testcase name="allPatterns" classname="com.musyn.SequencerTest" time="0.008"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>
