@@ -1,4 +1,4 @@
-package com.ideamusical.model
+package com.musyn.model
 
 object Lyrics {
     /**

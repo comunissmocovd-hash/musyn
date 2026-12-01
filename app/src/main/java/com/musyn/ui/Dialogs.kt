@@ -1,4 +1,4 @@
-package com.ideamusical.ui
+package com.musyn.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -36,14 +36,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
-import com.ideamusical.model.AccompPattern
-import com.ideamusical.model.ChordInstance
-import com.ideamusical.model.ChordParser
-import com.ideamusical.model.Clef
-import com.ideamusical.model.Idea
-import com.ideamusical.model.Instrument
-import com.ideamusical.model.KeySig
-import com.ideamusical.model.Voicing
+import com.musyn.model.AccompPattern
+import com.musyn.model.ChordInstance
+import com.musyn.model.ChordParser
+import com.musyn.model.Clef
+import com.musyn.model.Idea
+import com.musyn.model.Instrument
+import com.musyn.model.KeySig
+import com.musyn.model.Meter
+import com.musyn.model.Voicing
 
 @Composable
 fun TextInputDialog(title: String, initial: String, onDismiss: () -> Unit, onConfirm: (String) -> Unit) {
@@ -246,9 +247,28 @@ fun IdeaSettingsDialog(idea: Idea, solfege: Boolean, onDismiss: () -> Unit, onCo
                     }
                 }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf(2 to 4, 3 to 4, 4 to 4, 2 to 2, 6 to 8, 9 to 8, 12 to 8, 5 to 4, 7 to 8).forEach { (n, de) ->
-                        AssistChip(onClick = { d = d.copy(timeNum = n, timeDen = de) }, label = { Text("$n/$de") })
+                    listOf(2 to 4, 3 to 4, 4 to 4, 2 to 2, 3 to 8, 6 to 8, 9 to 8, 12 to 8, 5 to 8, 7 to 8, 5 to 4).forEach { (n, de) ->
+                        AssistChip(onClick = { d = d.copy(timeNum = n, timeDen = de, grouping = "") }, label = { Text("$n/$de") })
                     }
+                }
+                val auto = Meter.defaultGrouping(d.timeNum, d.timeDen)
+                val kind = when {
+                    d.isCompound -> "compuesto (subdivisión ternaria)"
+                    d.timeDen >= 8 && d.timeNum % 2 == 1 && d.timeNum > 3 -> "de amalgama"
+                    else -> "simple (subdivisión binaria)"
+                }
+                Text("Compás $kind · pulsos: " + Meter.grouping(d).joinToString("+"), style = MaterialTheme.typography.bodySmall)
+                if (d.timeDen >= 8) {
+                    val valid = d.grouping.isBlank() || Meter.parseGrouping(d.grouping, d.timeNum) != null
+                    OutlinedTextField(
+                        value = d.grouping,
+                        onValueChange = { d = d.copy(grouping = it) },
+                        singleLine = true,
+                        isError = !valid,
+                        label = { Text("Agrupación (vacío = ${auto.joinToString("+")})") },
+                        supportingText = { if (!valid) Text("Debe sumar ${d.timeNum}, p. ej. 2+2+3") },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                 }
 
                 Section("Reproducción")
@@ -277,7 +297,11 @@ fun IdeaSettingsDialog(idea: Idea, solfege: Boolean, onDismiss: () -> Unit, onCo
                 }
             }
         },
-        confirmButton = { TextButton(onClick = { onConfirm(d) }) { Text("Aceptar") } },
+        confirmButton = {
+            TextButton(onClick = {
+                onConfirm(if (Meter.parseGrouping(d.grouping, d.timeNum) == null) d.copy(grouping = "") else d)
+            }) { Text("Aceptar") }
+        },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } },
     )
 }

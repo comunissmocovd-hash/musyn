@@ -1,4 +1,4 @@
-package com.ideamusical.audio
+package com.musyn.audio
 
 import java.io.ByteArrayOutputStream
 

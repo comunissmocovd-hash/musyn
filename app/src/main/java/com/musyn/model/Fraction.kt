@@ -1,4 +1,4 @@
-package com.ideamusical.model
+package com.musyn.model
 
 /** Fracción exacta (en redondas). Evita errores de redondeo con grupos irregulares. */
 class Fraction private constructor(val n: Long, val d: Long) : Comparable<Fraction> {

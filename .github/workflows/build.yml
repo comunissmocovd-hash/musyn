@@ -11,8 +11,6 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
-    outputs:
-      ok: ${{ steps.build.outputs.ok }}
     steps:
       - uses: actions/checkout@v4
 
@@ -28,23 +26,50 @@ jobs:
         run: |
           chmod +x gradlew
           set +e
-          ./gradlew assembleDebug testDebugUnitTest --stacktrace --continue > build.log 2>&1
+          ./gradlew assembleDebug --stacktrace > build.log 2>&1
           status=$?
-          tail -n 60 build.log
-          echo "status=$status" >> build.log
+          ./gradlew testDebugUnitTest --continue > test.log 2>&1
+          tstatus=$?
+          tail -n 40 build.log
+          tail -n 40 test.log
+          echo "build=$status tests=$tstatus" > status.txt
           if [ $status -eq 0 ]; then echo "ok=true" >> $GITHUB_OUTPUT; else echo "ok=false" >> $GITHUB_OUTPUT; fi
           exit 0
+
+      - name: Activar KVM
+        if: steps.build.outputs.ok == 'true'
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Capturas en emulador
+        if: steps.build.outputs.ok == 'true'
+        continue-on-error: true
+        timeout-minutes: 25
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: bash ci/screens.sh
 
       - name: Publicar registro en la rama ci-log
         if: always()
         run: |
           mkdir -p /tmp/log
-          cp build.log /tmp/log/ || true
-          grep -E "^e: |error:|FAILED|warning:.*unchecked" build.log > /tmp/log/errors.txt || true
+          cp build.log test.log status.txt /tmp/log/ 2>/dev/null || true
+          grep -E "^e: |error:|FAILED|Exception" build.log test.log > /tmp/log/errors.txt || true
           if [ -d app/build/test-results ]; then cp -r app/build/test-results /tmp/log/; fi
           if [ -d app/build/test-out ]; then cp -r app/build/test-out /tmp/log/; fi
+          if [ -d app/build/reports/tests ]; then cp -r app/build/reports/tests /tmp/log/test-reports; fi
+          if [ -d shots ]; then cp -r shots /tmp/log/; fi
+          if [ -f app/build/outputs/apk/debug/app-debug.apk ]; then cp app/build/outputs/apk/debug/app-debug.apk /tmp/log/Musyn.apk; fi
           cd /tmp/log
-          echo "${{ github.sha }} run ${{ github.run_number }} build" > SOURCE
+          echo "${{ github.sha }} run ${{ github.run_number }}" > SOURCE
           git init -q -b ci-log
           git config user.name "ci"
           git config user.email "ci@users.noreply.github.com"

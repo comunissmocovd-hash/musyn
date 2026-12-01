@@ -1,4 +1,4 @@
-package com.ideamusical.ui
+package com.musyn.ui
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -16,12 +16,27 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import com.ideamusical.storage.AppPrefs
+import androidx.compose.runtime.LaunchedEffect
+import com.musyn.model.DemoIdea
+import com.musyn.storage.AppPrefs
+import com.musyn.storage.IdeaRepository
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        // Prueba automática: dibujar la idea de ejemplo como PNG en la carpeta de la app
+        if (intent?.getBooleanExtra("musyn.renderpng", false) == true) {
+            runCatching {
+                val dir = getExternalFilesDir(null)
+                val demo = com.musyn.model.DemoIdea.create()
+                java.io.File(dir, "demo.png").writeBytes(com.musyn.export.ExportManager.bytes(this, demo, com.musyn.export.ExportFormat.PNG, true))
+                java.io.File(dir, "demo.musicxml").writeBytes(com.musyn.export.ExportManager.bytes(this, demo, com.musyn.export.ExportFormat.MUSICXML, true))
+                android.util.Log.i("Musyn", "PNG de prueba escrito")
+            }.onFailure { android.util.Log.e("Musyn", "PNG de prueba falló", it) }
+        }
         setContent {
             MaterialTheme(
                 colorScheme = lightColorScheme(
@@ -31,14 +46,18 @@ class MainActivity : ComponentActivity() {
                     surfaceVariant = Color(0xFFEEF0F6),
                 )
             ) {
-                AppRoot()
+                AppRoot(
+                    demo = intent?.getBooleanExtra("musyn.demo", false) == true,
+                    dialog = intent?.getStringExtra("musyn.dialog"),
+                    autoplay = intent?.getBooleanExtra("musyn.autoplay", false) == true,
+                )
             }
         }
     }
 }
 
 @Composable
-fun AppRoot() {
+fun AppRoot(demo: Boolean = false, dialog: String? = null, autoplay: Boolean = false) {
     val context = LocalContext.current
     val prefs = remember { AppPrefs(context) }
     var solfege by remember { mutableStateOf(prefs.solfege) }
@@ -47,6 +66,18 @@ fun AppRoot() {
     val toggleNaming = {
         solfege = !solfege
         prefs.solfege = solfege
+    }
+
+    // Abrir directamente una idea de ejemplo (pruebas automáticas)
+    var demoHandled by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(demo) {
+        if (demo && !demoHandled) {
+            demoHandled = true
+            val d = DemoIdea.create()
+            withContext(Dispatchers.IO) { IdeaRepository(context).save(d) }
+            session++
+            openId = d.id
+        }
     }
 
     val id = openId
@@ -63,6 +94,8 @@ fun AppRoot() {
             solfege = solfege,
             onToggleNaming = toggleNaming,
             onBack = { openId = null },
+            initialDialog = if (demo) dialog else null,
+            autoplay = demo && autoplay,
         )
     }
 }

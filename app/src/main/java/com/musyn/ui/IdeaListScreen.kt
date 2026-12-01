@@ -1,5 +1,8 @@
-package com.ideamusical.ui
+package com.musyn.ui
 
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -39,9 +42,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import com.ideamusical.model.Idea
-import com.ideamusical.model.KeySig
-import com.ideamusical.storage.IdeaRepository
+import com.musyn.export.ExportManager
+import com.musyn.model.DemoIdea
+import com.musyn.model.Idea
+import com.musyn.model.KeySig
+import com.musyn.storage.IdeaRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -65,6 +70,23 @@ fun IdeaListScreen(solfege: Boolean, onToggleNaming: () -> Unit, onOpen: (String
         ideas = withContext(Dispatchers.IO) { repo.list() }
     }
 
+    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) scope.launch {
+            val imported = withContext(Dispatchers.IO) {
+                ExportManager.importJson(context, uri)?.also { repo.save(it) }
+            }
+            Toast.makeText(context, if (imported != null) "Idea importada" else "El archivo no es una idea de Musyn", Toast.LENGTH_SHORT).show()
+            refresh++
+        }
+    }
+    val createDemo: () -> Unit = {
+        scope.launch {
+            val demo = DemoIdea.create()
+            withContext(Dispatchers.IO) { repo.save(demo) }
+            onOpen(demo.id)
+        }
+    }
+
     Scaffold(
         topBar = {
             TopAppBar(
@@ -77,6 +99,11 @@ fun IdeaListScreen(solfege: Boolean, onToggleNaming: () -> Unit, onOpen: (String
                                 text = { Text(if (solfege) "Nombres: Do-Re-Mi → cambiar a C-D-E" else "Nombres: C-D-E → cambiar a Do-Re-Mi") },
                                 onClick = { menuOpen = false; onToggleNaming() },
                             )
+                            DropdownMenuItem(
+                                text = { Text("Importar idea (.json)") },
+                                onClick = { menuOpen = false; importLauncher.launch(arrayOf("*/*")) },
+                            )
+                            DropdownMenuItem(text = { Text("Crear idea de ejemplo") }, onClick = { menuOpen = false; createDemo() })
                         }
                     }
                 },
@@ -98,10 +125,13 @@ fun IdeaListScreen(solfege: Boolean, onToggleNaming: () -> Unit, onOpen: (String
         val list = ideas
         if (list != null && list.isEmpty()) {
             Box(Modifier.fillMaxSize().padding(padding).padding(32.dp), contentAlignment = Alignment.Center) {
-                Text(
-                    "Todavía no hay ideas.\nPulsa «Nueva idea» y apunta tu melodía.",
-                    style = MaterialTheme.typography.bodyLarge,
-                )
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        "Todavía no hay ideas.\nPulsa «Nueva idea» y apunta tu melodía.",
+                        style = MaterialTheme.typography.bodyLarge,
+                    )
+                    TextButton(onClick = createDemo, modifier = Modifier.padding(top = 12.dp)) { Text("Ver una idea de ejemplo") }
+                }
             }
         } else if (list != null) {
             LazyColumn(

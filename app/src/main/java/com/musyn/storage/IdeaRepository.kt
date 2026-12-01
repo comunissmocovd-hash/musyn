@@ -1,7 +1,7 @@
-package com.ideamusical.storage
+package com.musyn.storage
 
 import android.content.Context
-import com.ideamusical.model.Idea
+import com.musyn.model.Idea
 import kotlinx.serialization.json.Json
 import java.io.File
 import java.text.SimpleDateFormat

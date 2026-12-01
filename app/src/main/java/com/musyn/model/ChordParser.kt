@@ -1,4 +1,4 @@
-package com.ideamusical.model
+package com.musyn.model
 
 /** Resultado de analizar un cifrado americano. Intervalos en semitonos desde la fundamental. */
 data class ParsedChord(

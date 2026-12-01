@@ -1,4 +1,4 @@
-package com.ideamusical.ui
+package com.musyn.ui
 
 import android.app.Application
 import androidx.compose.runtime.getValue
@@ -6,19 +6,22 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.ideamusical.audio.MidiPlayer
-import com.ideamusical.audio.Sequencer
-import com.ideamusical.model.ChordInstance
-import com.ideamusical.model.ChordParser
-import com.ideamusical.model.Clef
-import com.ideamusical.model.Idea
-import com.ideamusical.model.KeySig
-import com.ideamusical.model.Lyrics
-import com.ideamusical.model.NoteEvent
-import com.ideamusical.model.NoteValue
-import com.ideamusical.model.Pitch
-import com.ideamusical.model.Step
-import com.ideamusical.storage.IdeaRepository
+import com.musyn.audio.MidiPlayer
+import com.musyn.audio.Sequencer
+import com.musyn.model.ChordInstance
+import com.musyn.model.Durations
+import com.musyn.model.Fraction
+import com.musyn.model.TupletRef
+import com.musyn.model.ChordParser
+import com.musyn.model.Clef
+import com.musyn.model.Idea
+import com.musyn.model.KeySig
+import com.musyn.model.Lyrics
+import com.musyn.model.NoteEvent
+import com.musyn.model.NoteValue
+import com.musyn.model.Pitch
+import com.musyn.model.Step
+import com.musyn.storage.IdeaRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -42,7 +45,13 @@ data class EditorUi(
     val canUndo: Boolean = false,
     val canRedo: Boolean = false,
     val message: String? = null,
+    val tuplet: TupletMode? = null,
 )
+
+/** Grupo irregular en curso: las siguientes notas entran en él hasta completarlo. */
+data class TupletMode(val id: Long, val actual: Int, val normal: Int, val total: Fraction, val filled: Fraction = Fraction.ZERO) {
+    val label: String get() = TupletRef(id, actual, normal).label()
+}
 
 class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
@@ -153,7 +162,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     private fun insertPitch(p: Pitch) {
         val i = idea ?: return
         val at = ui.cursor.coerceIn(0, i.events.size)
-        val e = NoteEvent(newId(), p, ui.value, ui.dots)
+        val e = withTuplet(NoteEvent(newId(), p, ui.value, ui.dots))
         val list = i.events.toMutableList().apply { add(at, e) }
         ui = ui.copy(pendingAlter = null)
         commit(i.copy(events = list), cursor = at + 1, selected = at, explicit = false)
@@ -163,8 +172,59 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     fun insertRest() {
         val i = idea ?: return
         val at = ui.cursor.coerceIn(0, i.events.size)
-        val list = i.events.toMutableList().apply { add(at, NoteEvent(newId(), null, ui.value, ui.dots)) }
+        val e = withTuplet(NoteEvent(newId(), null, ui.value, ui.dots))
+        val list = i.events.toMutableList().apply { add(at, e) }
         commit(i.copy(events = list), cursor = at + 1, selected = at, explicit = false)
+    }
+
+    /** Si hay un grupo irregular en curso, mete el evento en él y avanza el contador. */
+    private fun withTuplet(e: NoteEvent): NoteEvent {
+        val t = ui.tuplet ?: return e
+        val filled = t.filled + e.rawDuration()
+        ui = ui.copy(tuplet = if (filled >= t.total) null else t.copy(filled = filled))
+        return e.copy(tuplet = TupletRef(t.id, t.actual, t.normal))
+    }
+
+    /** Empieza un grupo irregular: "actual" figuras de la duración elegida en el tiempo de "normal". */
+    fun startTuplet(actual: Int, normal: Int) {
+        if (actual < 2 || normal < 1) return
+        val unit = com.musyn.model.NoteEvent.rawDuration(ui.value, 0)
+        ui = ui.copy(tuplet = TupletMode(newId(), actual, normal, unit * actual.toLong()), dots = 0)
+    }
+
+    fun cancelTuplet() {
+        ui = ui.copy(tuplet = null)
+    }
+
+    /** Ligadura con la nota siguiente (sobre la seleccionada o la anterior al cursor). */
+    fun toggleTie() {
+        val i = idea ?: return
+        val idx = targetIndex() ?: return
+        val e = i.events[idx]
+        if (e.isRest) return
+        val list = i.events.toMutableList()
+        list[idx] = e.copy(tieToNext = !e.tieToNext)
+        commit(i.copy(events = list))
+    }
+
+    /** Mueve la nota seleccionada una posición a la izquierda o a la derecha. */
+    fun moveEvent(delta: Int) {
+        val i = idea ?: return
+        val idx = ui.selected ?: return
+        val to = idx + delta
+        if (to !in i.events.indices) return
+        val list = i.events.toMutableList()
+        val tmp = list[idx]; list[idx] = list[to]; list[to] = tmp
+        commit(i.copy(events = list), cursor = to + 1, selected = to, explicit = true)
+    }
+
+    fun fitToMeasures() {
+        val i = idea ?: return
+        commit(Durations.fitToMeasures(i) { newId() }, selected = null, explicit = false)
+    }
+
+    fun applyIdea(newIdea: Idea) {
+        commit(newIdea)
     }
 
     // ---------- selección y cursor ----------
@@ -301,10 +361,16 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         preview.play(Sequencer.previewNote(p.midi, i.playback.melodyInstrument, i.playback.melodyVolume))
     }
 
-    fun previewChord(text: String, voicing: com.ideamusical.model.Voicing) {
+    fun previewChord(text: String, voicing: com.musyn.model.Voicing) {
         val i = idea ?: return
         val parsed = ChordParser.parse(text) ?: return
         Sequencer.previewChord(parsed, voicing, i)?.let { preview.play(it) }
+    }
+
+    fun playIdea(other: Idea) {
+        stop()
+        val plan = Sequencer.build(other, 0) ?: return
+        player.play(plan.midi)
     }
 
     fun play(fromCursor: Boolean) {

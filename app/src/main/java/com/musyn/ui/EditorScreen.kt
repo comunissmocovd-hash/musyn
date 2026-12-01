@@ -1,4 +1,4 @@
-package com.ideamusical.ui
+package com.musyn.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -44,11 +44,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.ideamusical.model.Idea
-import com.ideamusical.model.Names
-import com.ideamusical.model.NoteValue
-import com.ideamusical.model.Step
-import com.ideamusical.render.Smufl
+import com.musyn.model.Durations
+import com.musyn.model.Fraction
+import com.musyn.model.Idea
+import com.musyn.model.Names
+import com.musyn.model.NoteValue
+import com.musyn.model.Step
+import com.musyn.render.Smufl
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -58,6 +60,8 @@ fun EditorScreen(
     solfege: Boolean,
     onToggleNaming: () -> Unit,
     onBack: () -> Unit,
+    initialDialog: String? = null,
+    autoplay: Boolean = false,
 ) {
     val vm: EditorViewModel = viewModel(key = "$ideaId#$session")
     LaunchedEffect(ideaId) { vm.load(ideaId) }
@@ -76,6 +80,25 @@ fun EditorScreen(
     var chordIndex by remember { mutableStateOf<Int?>(null) }
     var lyricIndex by remember { mutableStateOf<Int?>(null) }
     var showDistribute by remember { mutableStateOf(false) }
+    var showTranspose by remember { mutableStateOf(false) }
+    var showExport by remember { mutableStateOf(false) }
+    var showTupletCustom by remember { mutableStateOf(false) }
+
+    // Apertura directa de un diálogo o reproducción (usado por las pruebas automáticas)
+    var initialDone by remember { mutableStateOf(false) }
+    LaunchedEffect(idea != null) {
+        if (idea != null && !initialDone) {
+            initialDone = true
+            when (initialDialog) {
+                "settings" -> showSettings = true
+                "transpose" -> showTranspose = true
+                "export" -> showExport = true
+                "chord" -> { vm.select(0); chordIndex = 0 }
+                "tuplet" -> showTupletCustom = true
+            }
+            if (autoplay) vm.play(fromCursor = false)
+        }
+    }
 
     Scaffold(
         snackbarHost = { SnackbarHost(snackbar) },
@@ -104,7 +127,24 @@ fun EditorScreen(
                             DropdownMenuItem(text = { Text("▶ Reproducir desde la nota seleccionada") }, onClick = { menu = false; vm.play(fromCursor = true) })
                             DropdownMenuItem(text = { Text("Ajustes de la idea (clave, compás, sonido…)") }, onClick = { menu = false; showSettings = true })
                             DropdownMenuItem(text = { Text("Renombrar") }, onClick = { menu = false; showRename = true })
+                            DropdownMenuItem(text = { Text("Transponer…") }, onClick = { menu = false; showTranspose = true })
+                            DropdownMenuItem(text = { Text("Exportar / compartir…") }, onClick = { menu = false; showExport = true })
                             DropdownMenuItem(text = { Text("Pegar letra y repartir") }, onClick = { menu = false; showDistribute = true })
+                            DropdownMenuItem(
+                                text = { Text("Ajustar notas a los compases") },
+                                enabled = idea != null && Durations.hasOverflow(idea),
+                                onClick = { menu = false; vm.fitToMeasures() },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Mover nota seleccionada ←") },
+                                enabled = ui.selected != null,
+                                onClick = { menu = false; vm.moveEvent(-1) },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Mover nota seleccionada →") },
+                                enabled = ui.selected != null,
+                                onClick = { menu = false; vm.moveEvent(1) },
+                            )
                             DropdownMenuItem(
                                 text = { Text(if (solfege) "Usar nombres C-D-E" else "Usar nombres Do-Re-Mi") },
                                 onClick = { menu = false; onToggleNaming() },
@@ -126,6 +166,7 @@ fun EditorScreen(
                         val t = vm.targetIndex()
                         lyricIndex = t?.let { start -> nextNote(idea, start, 0) }
                     },
+                    onTupletCustom = { showTupletCustom = true },
                 )
             }
         },
@@ -189,6 +230,24 @@ fun EditorScreen(
             )
         }
     }
+    if (showTranspose) {
+        TransposeDialog(
+            idea = idea,
+            solfege = solfege,
+            onPreview = vm::playIdea,
+            onDismiss = { vm.stop(); showTranspose = false },
+            onConfirm = { t -> vm.stop(); showTranspose = false; vm.applyIdea(t) },
+        )
+    }
+    if (showExport) {
+        ExportDialog(idea, solfege, onDismiss = { showExport = false })
+    }
+    if (showTupletCustom) {
+        TupletDialog(onDismiss = { showTupletCustom = false }) { a, n ->
+            showTupletCustom = false
+            vm.startTuplet(a, n)
+        }
+    }
     if (showDistribute) {
         DistributeLyricsDialog(
             initial = idea.lyricsRaw,
@@ -220,8 +279,10 @@ private fun Controls(
     vm: EditorViewModel,
     onChord: () -> Unit,
     onLyric: () -> Unit,
+    onTupletCustom: () -> Unit,
 ) {
     val typeface = rememberBravura()
+    var tupletMenu by remember { mutableStateOf(false) }
     Surface(tonalElevation = 3.dp, shadowElevation = 6.dp) {
         Column(
             Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 6.dp, vertical = 4.dp),
@@ -264,8 +325,38 @@ private fun Controls(
             KeyRow {
                 Key(onClick = { vm.moveSelection(-1) }) { Text("◀", fontSize = 16.sp) }
                 Key(onClick = { vm.moveSelection(1) }) { Text("▶", fontSize = 16.sp) }
-                Key(onClick = onChord, weight = 1.6f) { Text("Acorde", fontSize = 13.sp) }
-                Key(onClick = onLyric, weight = 1.6f) { Text("Letra", fontSize = 13.sp) }
+                val tieOn = ui.selected?.let { idea.events.getOrNull(it)?.tieToNext } == true
+                Key(onClick = vm::toggleTie, selected = tieOn) { Text("⁀", fontSize = 22.sp, fontWeight = FontWeight.Bold) }
+                Key(onClick = { if (ui.tuplet != null) vm.cancelTuplet() else tupletMenu = true }, selected = ui.tuplet != null) {
+                    Text(ui.tuplet?.label ?: "3⌐", fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                    DropdownMenu(expanded = tupletMenu, onDismissRequest = { tupletMenu = false }) {
+                        val compound = idea.isCompound
+                        val options = buildList {
+                            add(Triple("Tresillo (3 en 2)", 3, 2))
+                            if (compound) {
+                                add(Triple("Dosillo (2 en 3)", 2, 3))
+                                add(Triple("Cuatrillo (4 en 3)", 4, 3))
+                            } else {
+                                add(Triple("Cuatrillo (4 en 3)", 4, 3))
+                                add(Triple("Dosillo (2 en 3)", 2, 3))
+                            }
+                            add(Triple("Quintillo (5 en 4)", 5, 4))
+                            add(Triple("Seisillo (6 en 4)", 6, 4))
+                            add(Triple("Septillo (7 en 4)", 7, 4))
+                        }
+                        Text(
+                            "Figura: " + ui.value.label.lowercase(),
+                            style = MaterialTheme.typography.labelMedium,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                        )
+                        options.forEach { (label, a, n) ->
+                            DropdownMenuItem(text = { Text(label) }, onClick = { tupletMenu = false; vm.startTuplet(a, n) })
+                        }
+                        DropdownMenuItem(text = { Text("Otro…") }, onClick = { tupletMenu = false; onTupletCustom() })
+                    }
+                }
+                Key(onClick = onChord, weight = 1.5f) { Text("Acorde", fontSize = 13.sp) }
+                Key(onClick = onLyric, weight = 1.3f) { Text("Letra", fontSize = 13.sp) }
                 Key(onClick = vm::deleteSelectedOrPrevious) { Text("⌫", fontSize = 18.sp, color = Color(0xFFC62828)) }
             }
         }
@@ -274,6 +365,7 @@ private fun Controls(
 
 @Composable
 private fun StatusLine(ui: EditorUi, idea: Idea, solfege: Boolean) {
+    val overflow = remember(idea) { Durations.hasOverflow(idea) }
     val sel = ui.selected?.let { idea.events.getOrNull(it) }
     val text = buildString {
         if (sel != null) {
@@ -287,10 +379,15 @@ private fun StatusLine(ui: EditorUi, idea: Idea, solfege: Boolean) {
             append(ui.value.label.lowercase())
         }
         ui.pendingAlter?.let { append(" · siguiente: ").append(if (it == 0) "♮" else Names.accidental(it)) }
+        ui.tuplet?.let { t ->
+            val done = (t.filled / (t.total * Fraction.of(1L, t.actual.toLong()))).floor()
+            append(" · grupo ").append(t.label).append(": ").append(done).append('/').append(t.actual)
+        }
     }
     Text(
-        text,
+        if (overflow && sel == null && ui.tuplet == null) "Hay notas que pasan la barra (en rojo) · Menú › Ajustar notas a los compases" else text,
         style = MaterialTheme.typography.bodySmall,
+        color = if (overflow && sel == null && ui.tuplet == null) Color(0xFFC62828) else Color.Unspecified,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
         modifier = Modifier.padding(horizontal = 4.dp),

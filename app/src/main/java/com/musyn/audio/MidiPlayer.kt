@@ -1,8 +1,9 @@
-package com.ideamusical.audio
+package com.musyn.audio
 
 import android.content.Context
 import android.media.AudioAttributes
 import android.media.MediaPlayer
+import android.util.Log
 import java.io.File
 import java.io.FileInputStream
 
@@ -38,8 +39,10 @@ class MidiPlayer(private val context: Context, private val name: String) {
             mp.prepare()
             mp.start()
             player = mp
+            Log.i("Musyn", "MIDI $name ok (${bytes.size} bytes, ${mp.duration} ms)")
             true
         } catch (e: Exception) {
+            Log.e("Musyn", "MIDI $name falló", e)
             stop()
             false
         }

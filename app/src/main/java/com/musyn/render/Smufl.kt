@@ -1,6 +1,6 @@
-package com.ideamusical.render
+package com.musyn.render
 
-import com.ideamusical.model.NoteValue
+import com.musyn.model.NoteValue
 
 /** Puntos de código SMuFL (fuente Bravura). */
 object Smufl {

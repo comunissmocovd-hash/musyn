@@ -1,3 +1,3 @@
 -keepattributes *Annotation*, InnerClasses
--keepclassmembers class com.ideamusical.model.** { *** Companion; }
--keepclasseswithmembers class com.ideamusical.model.** { kotlinx.serialization.KSerializer serializer(...); }
+-keepclassmembers class com.musyn.model.** { *** Companion; }
+-keepclasseswithmembers class com.musyn.model.** { kotlinx.serialization.KSerializer serializer(...); }

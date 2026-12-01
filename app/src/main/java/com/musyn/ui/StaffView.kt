@@ -1,4 +1,4 @@
-package com.ideamusical.ui
+package com.musyn.ui
 
 import android.graphics.Paint
 import android.graphics.Typeface
@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -32,16 +33,16 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.content.res.ResourcesCompat
-import com.ideamusical.R
-import com.ideamusical.model.Idea
-import com.ideamusical.model.KeySig
-import com.ideamusical.model.Names
-import com.ideamusical.model.Pitch
-import com.ideamusical.model.Step
-import com.ideamusical.render.DrawState
-import com.ideamusical.render.StaffDrawer
-import com.ideamusical.render.StaffLayout
-import com.ideamusical.render.StaffPaints
+import com.musyn.R
+import com.musyn.model.Idea
+import com.musyn.model.KeySig
+import com.musyn.model.Names
+import com.musyn.model.Pitch
+import com.musyn.model.Step
+import com.musyn.render.DrawState
+import com.musyn.render.StaffDrawer
+import com.musyn.render.StaffLayout
+import com.musyn.render.StaffPaints
 
 @Composable
 fun rememberBravura(): Typeface {
@@ -79,6 +80,21 @@ fun StaffView(
         val layout = remember(idea, widthPx, paints) { StaffLayout.build(idea, widthPx, paints) }
         val heightDp: Dp = with(density) { layout.height.toDp() }
         val scroll = rememberScrollState()
+        val viewportH = constraints.maxHeight.toFloat()
+
+        // Mantener visible la nota que suena o el cursor
+        LaunchedEffect(ui.playing, ui.cursor, layout) {
+            val target = ui.playing ?: if (ui.isPlaying) null else (ui.cursor - 1).coerceAtLeast(0)
+            if (target != null && layout.boxes.isNotEmpty() && viewportH > 0f) {
+                val b = layout.boxes.getOrNull(target) ?: layout.boxes.last()
+                val sys = layout.systems[b.system]
+                val top = sys.top
+                val bottom = sys.bottom
+                if (top < scroll.value || bottom > scroll.value + viewportH) {
+                    scroll.animateScrollTo((top - 8f).toInt().coerceAtLeast(0))
+                }
+            }
+        }
 
         fun ghostLabel(g: Ghost): String {
             val d = idea.clef.bottomLineDiatonic + g.pos
@@ -146,6 +162,7 @@ fun StaffView(
                             ghostPos = gh?.pos ?: 0,
                             ghostX = gh?.x ?: 0f,
                             ghostLabel = gh?.let { ghostLabel(it) } ?: "",
+                            tupletPending = ui.tuplet != null,
                         ),
                     )
                 }

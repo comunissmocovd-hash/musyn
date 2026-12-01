@@ -1,4 +1,4 @@
-package com.ideamusical.model
+package com.musyn.model
 
 import kotlinx.serialization.Serializable
 
@@ -41,6 +41,20 @@ enum class Voicing(val label: String) { REDUCED("Reducido"), FULL("Completo") }
 @Serializable
 data class ChordInstance(val text: String, val voicing: Voicing = Voicing.REDUCED)
 
+/** Pertenencia a un grupo irregular: "actual" notas en el tiempo de "normal". */
+@Serializable
+data class TupletRef(val id: Long, val actual: Int, val normal: Int) {
+    val ratio: Fraction get() = Fraction.of(normal, actual)
+
+    /** Número que se muestra: "3" si la proporción es la habitual, si no "5:3". */
+    fun label(): String {
+        val usual = when (actual) {
+            2 -> 3; 3 -> 2; 4 -> 3; 5, 6, 7 -> 4; 9 -> 8; else -> -1
+        }
+        return if (normal == usual || (actual == 6 && normal == 4) || (actual == 4 && normal == 6)) "$actual" else "$actual:$normal"
+    }
+}
+
 @Serializable
 data class NoteEvent(
     val id: Long,
@@ -49,13 +63,22 @@ data class NoteEvent(
     val dots: Int = 0,
     val chord: ChordInstance? = null,
     val lyric: String? = null,
+    val tieToNext: Boolean = false,
+    val tuplet: TupletRef? = null,
 ) {
     val isRest: Boolean get() = pitch == null
 
-    /** Duración en redondas: base * (2 - 1/2^puntillos). */
-    fun duration(): Fraction {
-        val p = 1L shl dots
-        return Fraction.of((2 * p - 1), value.denom.toLong() * p)
+    /** Duración escrita (sin grupo irregular): base * (2 - 1/2^puntillos). */
+    fun rawDuration(): Fraction = rawDuration(value, dots)
+
+    /** Duración real en redondas. */
+    fun duration(): Fraction = tuplet?.let { rawDuration() * it.ratio } ?: rawDuration()
+
+    companion object {
+        fun rawDuration(value: NoteValue, dots: Int): Fraction {
+            val p = 1L shl dots
+            return Fraction.of((2 * p - 1), value.denom.toLong() * p)
+        }
     }
 }
 
@@ -101,13 +124,13 @@ data class Idea(
     val events: List<NoteEvent> = emptyList(),
     val playback: PlaybackSettings = PlaybackSettings(),
     val lyricsRaw: String = "",
+    /** Agrupación de pulsos para compases de amalgama, p. ej. "2+2+3". Vacío = automática. */
+    val grouping: String = "",
 ) {
     val measureLength: Fraction get() = Fraction.of(timeNum, timeDen)
 
     /** Compás compuesto (6/8, 9/8, 12/8...): el pulso es la negra con puntillo. */
     val isCompound: Boolean get() = timeDen >= 8 && timeNum % 3 == 0 && timeNum > 3
-
-    val beatLength: Fraction get() = if (isCompound) Fraction.of(3, timeDen) else Fraction.of(1, timeDen)
 
     /** Inicio (en redondas) de cada evento, más el total al final. */
     fun onsets(): List<Fraction> {
@@ -136,6 +159,20 @@ object KeySig {
         val alter = when { s.endsWith("#") -> 1; s.length > 1 -> -1; else -> 0 }
         return Step.fromLetter(s[0])!! to alter
     }
+
+    fun tonicName(fifths: Int, solfege: Boolean): String {
+        val (st, alt) = tonic(fifths)
+        val acc = when (alt) { 1 -> "♯"; -1 -> "♭"; else -> "" }
+        return st.display(solfege) + acc
+    }
+
+    /** Clase de altura (0-11) de la tónica. */
+    fun tonicPc(fifths: Int): Int {
+        val (st, alt) = tonic(fifths)
+        return Math.floorMod(st.semis + alt, 12)
+    }
+
+    fun abcName(fifths: Int): String = majorTonics[fifths + 7]
 
     fun name(fifths: Int, solfege: Boolean): String {
         val (st, alt) = tonic(fifths)

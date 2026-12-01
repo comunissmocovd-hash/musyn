@@ -1,13 +1,14 @@
-package com.ideamusical.audio
+package com.musyn.audio
 
-import com.ideamusical.model.AccompPattern
-import com.ideamusical.model.ChordParser
-import com.ideamusical.model.ChordVoicer
-import com.ideamusical.model.Fraction
-import com.ideamusical.model.Idea
-import com.ideamusical.model.Instrument
-import com.ideamusical.model.ParsedChord
-import com.ideamusical.model.Voicing
+import com.musyn.model.AccompPattern
+import com.musyn.model.ChordParser
+import com.musyn.model.ChordVoicer
+import com.musyn.model.Fraction
+import com.musyn.model.Idea
+import com.musyn.model.Instrument
+import com.musyn.model.Meter
+import com.musyn.model.ParsedChord
+import com.musyn.model.Voicing
 
 /**
  * Convierte una idea en un archivo MIDI con tres canales:
@@ -48,14 +49,18 @@ object Sequencer {
         setupChannel(w, CH_CHORD, pb.chordInstrument, pb.chordVolume)
         setupChannel(w, CH_BASS, pb.bassInstrument, pb.bassVolume)
 
-        // Melodía
+        // Melodía (las notas ligadas se funden en una sola)
         val gap = PPQ / 32L
-        for (i in start until events.size) {
+        var i = start
+        while (i < events.size) {
             val e = events[i]
-            val p = e.pitch ?: continue
-            val on = place(onsets[i])
-            val off = place(onsets[i] + e.duration()) - gap
-            w.note(CH_MELODY, p.midi, 96, on, off)
+            val p = e.pitch
+            if (p == null) { i++; continue }
+            var j = i
+            while (events[j].tieToNext && j + 1 < events.size && events[j + 1].pitch?.midi == p.midi) j++
+            val end = onsets[j] + events[j].duration()
+            w.note(CH_MELODY, p.midi, 96, place(onsets[i]), place(end) - gap)
+            i = j + 1
         }
 
         // Acordes: cada acorde suena desde su nota hasta el siguiente acorde (o el final).
@@ -109,6 +114,85 @@ object Sequencer {
         }
     }
 
+    private fun renderPattern(
+        idea: Idea,
+        span: ChordSpan,
+        chord: List<Int>,
+        bass: Int,
+        bassCh: Int?,
+        add: (Int, Int, Int, Fraction, Fraction, Long) -> Unit,
+    ) {
+        val a = span.start
+        val b = span.end
+        val measure = idea.measureLength
+        val gap = PPQ / 24L
+        fun chordAt(t0: Fraction, t1: Fraction, vel: Int, shorten: Long = gap) =
+            chord.forEach { add(CH_CHORD, it, vel, t0, t1, shorten) }
+        fun nextOf(pts: List<Meter.GridPoint>, i: Int) = if (i + 1 < pts.size) pts[i + 1].t else b
+
+        when (idea.playback.pattern) {
+            AccompPattern.SUSTAINED -> {
+                chordAt(a, b, 72, gap)
+                bassCh?.let { ch -> sustainedBass(a, b, measure, bass, ch, add) }
+            }
+
+            AccompPattern.BEATS -> {
+                val pts = Meter.grid(idea, a, b) { 1 }
+                pts.forEachIndexed { i, p ->
+                    chordAt(p.t, nextOf(pts, i), if (p.beatIndex == 0) 80 else 66)
+                }
+                bassCh?.let { ch -> sustainedBass(a, b, measure, bass, ch, add) }
+            }
+
+            AccompPattern.ARPEGGIO -> {
+                val pts = Meter.grid(idea, a, b) { beat -> Meter.naturalSubdivision(idea, beat) }
+                val tones = chord.sorted()
+                pts.forEachIndexed { i, p ->
+                    val next = nextOf(pts, i)
+                    val ring = Fraction.min(b, next + (next - p.t))
+                    add(CH_CHORD, tones[i % tones.size], if (i % tones.size == 0) 76 else 64, p.t, ring, gap)
+                }
+                bassCh?.let { ch -> sustainedBass(a, b, measure, bass, ch, add) }
+            }
+
+            AccompPattern.WALTZ -> {
+                // pulso 1: bajo; resto de pulsos: acorde
+                val pts = Meter.grid(idea, a, b) { 1 }
+                pts.forEachIndexed { i, p ->
+                    val next = nextOf(pts, i)
+                    when {
+                        p.beatIndex == 0 -> {
+                            if (bassCh != null) add(bassCh, bass, 88, p.t, next, gap) else chordAt(p.t, next, 70)
+                        }
+                        p.beatIndex < 0 -> {
+                            chordAt(p.t, next, 66)
+                            bassCh?.let { add(it, bass, 82, p.t, next, gap) }
+                        }
+                        else -> chordAt(p.t, next, 62, PPQ / 6L)
+                    }
+                }
+            }
+
+            AccompPattern.POLKA -> {
+                // pulso: bajo alternando fundamental y quinta; contratiempo: acorde corto
+                val pts = Meter.grid(idea, a, b) { 2 }
+                val fifth = ChordVoicer.fifthBelowOrAbove(bass)
+                var bassCount = 0
+                pts.forEachIndexed { i, p ->
+                    val next = nextOf(pts, i)
+                    if (p.sub == 0 || p.beatIndex < 0) {
+                        val key = if (bassCount % 2 == 0) bass else fifth
+                        bassCount++
+                        if (bassCh != null) add(bassCh, key, 90, p.t, next, gap) else chordAt(p.t, next, 70)
+                        if (p.beatIndex < 0) chordAt(p.t, next, 60, PPQ / 8L)
+                    } else {
+                        chordAt(p.t, next, 64, PPQ / 8L)
+                    }
+                }
+            }
+        }
+    }
+
     /** Puntos de una rejilla regular (absoluta desde el inicio) dentro de [a, b). Incluye a. */
     private fun grid(a: Fraction, b: Fraction, step: Fraction): List<Fraction> {
         val out = mutableListOf(a)
@@ -120,90 +204,6 @@ object Sequencer {
             k++
         }
         return out
-    }
-
-    private fun renderPattern(
-        idea: Idea,
-        span: ChordSpan,
-        chord: List<Int>,
-        bass: Int,
-        bassCh: Int?,
-        add: (Int, Int, Int, Fraction, Fraction, Long) -> Unit,
-    ) {
-        val a = span.start
-        val b = span.end
-        val beat = idea.beatLength
-        val measure = idea.measureLength
-        val gap = PPQ / 24L
-        fun posInMeasure(t: Fraction) = t - measure * (t / measure).floor()
-        fun chordAt(t0: Fraction, t1: Fraction, vel: Int, shorten: Long = gap) =
-            chord.forEach { add(CH_CHORD, it, vel, t0, t1, shorten) }
-
-        when (idea.playback.pattern) {
-            AccompPattern.SUSTAINED -> {
-                chordAt(a, b, 72, gap)
-                bassCh?.let { ch -> sustainedBass(a, b, measure, bass, ch, add) }
-            }
-
-            AccompPattern.BEATS -> {
-                val pts = grid(a, b, beat)
-                pts.forEachIndexed { i, t ->
-                    val next = if (i + 1 < pts.size) pts[i + 1] else b
-                    chordAt(t, next, if (posInMeasure(t) == Fraction.ZERO) 78 else 66)
-                }
-                bassCh?.let { ch -> sustainedBass(a, b, measure, bass, ch, add) }
-            }
-
-            AccompPattern.ARPEGGIO -> {
-                val sub = if (idea.isCompound) beat / Fraction.of(3, 1) else beat / Fraction.of(2, 1)
-                val pts = grid(a, b, sub)
-                val tones = chord.sorted()
-                pts.forEachIndexed { i, t ->
-                    val next = if (i + 1 < pts.size) pts[i + 1] else b
-                    // dejar sonar un poco más para que se ligue
-                    val ring = Fraction.min(b, next + sub)
-                    add(CH_CHORD, tones[i % tones.size], if (i % tones.size == 0) 76 else 64, t, ring, gap)
-                }
-                bassCh?.let { ch -> sustainedBass(a, b, measure, bass, ch, add) }
-            }
-
-            AccompPattern.WALTZ -> {
-                // 1: bajo; 2 y 3: acorde (en cualquier compás, ciclo de tres pulsos)
-                val pts = grid(a, b, beat)
-                pts.forEachIndexed { i, t ->
-                    val next = if (i + 1 < pts.size) pts[i + 1] else b
-                    val beatIdx = (posInMeasure(t) / beat).floor().toInt()
-                    val onDownbeat = posInMeasure(t) == Fraction.ZERO || beatIdx % 3 == 0
-                    if (onDownbeat) {
-                        bassCh?.let { add(it, bass, 88, t, next, gap) }
-                        if (bassCh == null) chordAt(t, next, 70)
-                    } else {
-                        chordAt(t, next, 62, PPQ / 6L)
-                        if (i == 0) bassCh?.let { add(it, bass, 80, t, next, gap) }
-                    }
-                }
-            }
-
-            AccompPattern.POLKA -> {
-                // Pulso: bajo (alternando fundamental y quinta). Contratiempo: acorde corto.
-                val half = beat / Fraction.of(2, 1)
-                val pts = grid(a, b, half)
-                var bassCount = 0
-                val fifth = ChordVoicer.fifthBelowOrAbove(bass)
-                pts.forEachIndexed { i, t ->
-                    val next = if (i + 1 < pts.size) pts[i + 1] else b
-                    val halfIdx = (posInMeasure(t) / half).floor()
-                    if (halfIdx % 2 == 0L) {
-                        val key = if (bassCount % 2 == 0) bass else fifth
-                        bassCount++
-                        bassCh?.let { add(it, key, 90, t, next, gap) }
-                        if (bassCh == null) chordAt(t, next, 70)
-                    } else {
-                        chordAt(t, next, 64, PPQ / 8L)
-                    }
-                }
-            }
-        }
     }
 
     /** Bajo mantenido, re-atacado en cada tiempo fuerte del compás. */
