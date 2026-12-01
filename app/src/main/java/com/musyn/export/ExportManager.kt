@@ -51,9 +51,9 @@ object ExportManager {
     }
 
     fun renderBitmap(context: Context, idea: Idea, solfege: Boolean, width: Int = 1800): Bitmap {
-        val typeface = ResourcesCompat.getFont(context, R.font.bravura) ?: Typeface.DEFAULT
+        val bravura = ResourcesCompat.getFont(context, R.font.bravura) ?: Typeface.DEFAULT
         val sp = width / 62f
-        val paints = StaffPaints(typeface, sp)
+        val paints = StaffPaints(bravura, sp)
         val margin = 2.5f * sp
         val layout = StaffLayout.build(idea, width - 2 * margin, paints)
         val titlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 2.6f * sp; typeface = Typeface.DEFAULT_BOLD; color = Color.BLACK }
