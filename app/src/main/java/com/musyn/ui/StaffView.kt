@@ -87,7 +87,10 @@ fun StaffView(
         val scroll = rememberScrollState()
         val viewportH = constraints.maxHeight.toFloat()
 
+        var firstScroll by remember { mutableStateOf(true) }
         LaunchedEffect(ui.playing, ui.cursor, ui.staff, layout) {
+            // al abrir la idea se muestra el principio
+            if (firstScroll) { firstScroll = false; return@LaunchedEffect }
             val target = ui.playing ?: if (ui.isPlaying) null else (ui.cursor - 1).coerceAtLeast(0)
             val staff = if (ui.playing != null) 0 else ui.staff
             val b = target?.let { layout.box(staff, it) ?: layout.boxes.getOrNull(staff)?.lastOrNull() }

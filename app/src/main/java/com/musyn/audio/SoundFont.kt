@@ -124,7 +124,7 @@ class Synth(private val bank: SoundBank, private val sampleRate: Int = 44100) {
         init {
             val v = velocity.coerceIn(1, 127) / 127f
             val velDb = 40f * kotlin.math.log10(v)
-            val amp = setup.volume * 10f.pow((velDb - region.attenDb * 0.4f) / 20f)
+            val amp = setup.volume * presetGain(setup) * 10f.pow((velDb - region.attenDb * 0.4f) / 20f)
             val p = (region.pan + setup.pan).coerceIn(-1f, 1f)
             val angle = (p + 1f) * (PI.toFloat() / 4f)
             gainL = amp * cos(angle)
@@ -208,6 +208,13 @@ class Synth(private val bank: SoundBank, private val sampleRate: Int = 44100) {
     }
 
     private val samples = bank.samples
+
+    /** Compensación de volumen entre instrumentos (medida con las pruebas). */
+    private fun presetGain(setup: ChannelSetup): Float = if (setup.bank == 128) 1.0f else when (setup.program) {
+        0 -> 1.3f; 19 -> 1.1f; 24 -> 1.35f; 32 -> 2.4f; 33 -> 1.1f; 40 -> 0.5f; 42 -> 0.7f
+        52 -> 1.0f; 56 -> 1.5f; 73 -> 0.9f; 89 -> 1.6f
+        else -> 1.0f
+    }
 
     private fun dbToAmp(db: Float): Float = if (db >= 96f) 0f else exp(-db * (ln(10f) / 20f))
 

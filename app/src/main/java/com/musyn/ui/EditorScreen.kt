@@ -107,6 +107,9 @@ fun EditorScreen(
                 "tools" -> showTools = true
                 "view" -> showView = true
                 "sections" -> showSections = true
+                "selftest" -> runCatching { selfTest(vm) }
+                    .onSuccess { android.util.Log.i("Musyn", "Autoprueba ok") }
+                    .onFailure { android.util.Log.e("Musyn", "Autoprueba FALLÓ", it); throw it }
             }
             if (autoplay) vm.play(fromCursor = false)
         }
@@ -325,6 +328,51 @@ fun EditorScreen(
             vm.distributeLyrics(text, if (fromSel) ui.selected ?: 0 else 0)
         }
     }
+}
+
+/** Recorre las acciones de edición (para las pruebas en el emulador). */
+private fun selfTest(vm: EditorViewModel) {
+    val m = com.musyn.model.Motif.Op.entries
+    vm.setStaff(1)
+    vm.insertAt(1, 2, 2 * 7 + 4)
+    vm.select(1, 1)
+    vm.toggleChordNote(1, 1, 2 * 7 + 6)
+    vm.toggleChordNote(1, 1, 2 * 7 + 6)
+    vm.setDynamic(com.musyn.model.Dynamic.P)
+    vm.updateMarks { it.copy(text = "nota abajo") }
+    vm.setStaff(0)
+    vm.select(0, 1)
+    vm.extendSelection(0, 4)
+    for (op in m) { vm.select(0, 1); vm.extendSelection(0, 3); vm.applyMotif(op) }
+    vm.select(0, 1); vm.extendSelection(0, 4)
+    vm.secondVoice(com.musyn.model.Harmony.SecondVoice.THIRD_BELOW)
+    vm.toggleSlur()
+    vm.toggleArticulation(com.musyn.model.Articulation.STACCATO)
+    vm.moveDiatonic(1)
+    vm.moveOctave(-1)
+    vm.setValue(com.musyn.model.NoteValue.EIGHTH)
+    vm.clearRange()
+    vm.select(0, 2)
+    vm.setHairpin(com.musyn.model.Hairpin.DIM)
+    vm.updateMarks { it.copy(section = "Puente", rehearsal = vm.nextRehearsal(), timeSig = com.musyn.model.TimeSig(3, 4), tempoMark = com.musyn.model.TempoMark.ACCEL) }
+    vm.toggleTie()
+    vm.startTuplet(3, 2)
+    vm.insertStep(com.musyn.model.Step.E)
+    vm.insertStep(com.musyn.model.Step.F)
+    vm.insertStep(com.musyn.model.Step.G)
+    vm.changeMode(com.musyn.model.Mode.MINOR)
+    vm.changeMode(com.musyn.model.Mode.DORIAN)
+    vm.fitToMeasures()
+    vm.updateIdea { it.copy(view = it.view.copy(transposing = com.musyn.model.TransposingInstrument.BB, colorChordTones = true,
+        diagrams = com.musyn.model.DiagramType.UKULELE, range = com.musyn.model.VoiceRange.SOPRANO)) }
+    vm.insertStep(com.musyn.model.Step.C)
+    vm.setAccidental(1)
+    vm.moveEvent(-1)
+    vm.deleteSelectedOrPrevious()
+    vm.undo(); vm.redo()
+    vm.updateIdea { it.copy(playback = it.playback.copy(pattern = com.musyn.model.AccompPattern.BOSSA,
+        drums = com.musyn.model.DrumStyle.BOSSA, swing = com.musyn.model.Swing.MEDIUM, bassStyle = com.musyn.model.BassStyle.WALKING)) }
+    vm.play(fromCursor = false)
 }
 
 /** Siguiente nota (no silencio) desde start en la dirección dada (0 = start o siguiente). */

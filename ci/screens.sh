@@ -34,6 +34,7 @@ shot 05_idea_nueva 1
 for i in 1 2 3 4 5 6; do adb shell input tap $((WX*(20+i*10)/100)) $((WY*(17+i%3)/100)); sleep 0.6; done
 shot 06_notas_tocadas 1
 stop; adb shell $A; shot 07_lista_con_ideas 4
+stop; adb shell $A --ez musyn.demo true --ez musyn.piano true --es musyn.dialog selftest; shot 10_autoprueba 6
 stop; adb shell $A --ez musyn.renderpng true; sleep 5
 adb pull /sdcard/Android/data/com.musyn/files/demo.png $OUT/08_export_png.png
 adb pull /sdcard/Android/data/com.musyn/files/demo.musicxml $OUT/08_export.musicxml
