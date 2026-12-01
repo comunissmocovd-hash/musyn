@@ -220,7 +220,7 @@ private fun IdeaCard(
             Column(Modifier.weight(1f)) {
                 Text(idea.title, style = MaterialTheme.typography.titleMedium)
                 Text(
-                    "${idea.clef.label} · ${KeySig.name(idea.keyFifths, solfege, idea.mode)} · ${idea.timeNum}/${idea.timeDen}",
+                    "${if (idea.grandStaff) "Piano (2 pentagramas)" else idea.clef.label} · ${KeySig.name(idea.keyFifths, solfege, idea.mode)} · ${idea.timeNum}/${idea.timeDen}",
                     style = MaterialTheme.typography.bodySmall,
                 )
                 Text("$notes notas · $chords acordes · $date", style = MaterialTheme.typography.bodySmall)
