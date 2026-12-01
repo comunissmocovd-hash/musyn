@@ -92,13 +92,13 @@ fun TransposeDialog(
         title = { Text("Transponer") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("Tonalidad actual: ${KeySig.name(idea.keyFifths, solfege)}", style = MaterialTheme.typography.bodyMedium)
+                Text("Tonalidad actual: ${KeySig.name(idea.keyFifths, solfege, idea.mode)}", style = MaterialTheme.typography.bodyMedium)
                 Text("Nueva tonalidad", style = MaterialTheme.typography.labelMedium)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     // ordenadas por la escala cromática
-                    val order = (-7..7).sortedWith(compareBy({ KeySig.tonicPc(it) }, { it }))
+                    val order = (-7..7).sortedWith(compareBy({ KeySig.tonicPc(it, idea.mode) }, { it }))
                     order.forEach { f ->
-                        FilterChip(selected = target == f, onClick = { target = f }, label = { Text(KeySig.tonicName(f, solfege)) })
+                        FilterChip(selected = target == f, onClick = { target = f }, label = { Text(KeySig.tonicName(f, solfege, idea.mode)) })
                     }
                 }
                 Text("Dirección", style = MaterialTheme.typography.labelMedium)

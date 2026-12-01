@@ -55,7 +55,8 @@ object ExportManager {
         val sp = width / 62f
         val paints = StaffPaints(bravura, sp)
         val margin = 2.5f * sp
-        val layout = StaffLayout.build(idea, width - 2 * margin, paints)
+        val shown = com.musyn.model.Transposer.toWritten(idea, idea.view.transposing)
+        val layout = StaffLayout.build(shown, width - 2 * margin, paints)
         val titlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 2.6f * sp; typeface = Typeface.DEFAULT_BOLD; color = Color.BLACK }
         val subPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 1.4f * sp; color = 0xFF555555.toInt() }
         val header = 6.5f * sp
@@ -65,7 +66,8 @@ object ExportManager {
         c.drawColor(Color.WHITE)
         val tw = titlePaint.measureText(idea.title)
         c.drawText(idea.title, (width - tw) / 2f, margin + 2.6f * sp, titlePaint)
-        val sub = "${KeySig.name(idea.keyFifths, solfege)} · ♩ = ${idea.playback.tempo}"
+        val sub = "${KeySig.name(idea.keyFifths, solfege, idea.mode)} · ♩ = ${idea.playback.tempo}" +
+            (if (idea.view.transposing != com.musyn.model.TransposingInstrument.CONCERT) " · Partitura en ${idea.view.transposing.label}" else "")
         c.drawText(sub, margin, margin + 5f * sp, subPaint)
         c.save()
         c.translate(margin, margin + header)

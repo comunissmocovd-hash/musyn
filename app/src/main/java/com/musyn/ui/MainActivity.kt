@@ -27,6 +27,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        com.musyn.audio.SoundBankHolder.preload(this)
         // Prueba automática: dibujar la idea de ejemplo como PNG en la carpeta de la app
         if (intent?.getBooleanExtra("musyn.renderpng", false) == true) {
             runCatching {
@@ -48,6 +49,7 @@ class MainActivity : ComponentActivity() {
             ) {
                 AppRoot(
                     demo = intent?.getBooleanExtra("musyn.demo", false) == true,
+                    piano = intent?.getBooleanExtra("musyn.piano", false) == true,
                     dialog = intent?.getStringExtra("musyn.dialog"),
                     autoplay = intent?.getBooleanExtra("musyn.autoplay", false) == true,
                 )
@@ -57,7 +59,7 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-fun AppRoot(demo: Boolean = false, dialog: String? = null, autoplay: Boolean = false) {
+fun AppRoot(demo: Boolean = false, dialog: String? = null, autoplay: Boolean = false, piano: Boolean = false) {
     val context = LocalContext.current
     val prefs = remember { AppPrefs(context) }
     var solfege by remember { mutableStateOf(prefs.solfege) }
@@ -73,7 +75,7 @@ fun AppRoot(demo: Boolean = false, dialog: String? = null, autoplay: Boolean = f
     LaunchedEffect(demo) {
         if (demo && !demoHandled) {
             demoHandled = true
-            val d = DemoIdea.create()
+            val d = if (piano) DemoIdea.createPiano() else DemoIdea.create()
             withContext(Dispatchers.IO) { IdeaRepository(context).save(d) }
             session++
             openId = d.id

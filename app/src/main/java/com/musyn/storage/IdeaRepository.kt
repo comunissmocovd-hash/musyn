@@ -68,4 +68,9 @@ class AppPrefs(context: Context) {
     var solfege: Boolean
         get() = prefs.getBoolean("solfege", true)
         set(v) { prefs.edit().putBoolean("solfege", v).apply() }
+
+    /** Sonido de alta calidad (SoundFont propio) o sintetizador del sistema. */
+    var highQualitySound: Boolean
+        get() = prefs.getBoolean("hq_sound", true)
+        set(v) { prefs.edit().putBoolean("hq_sound", v).apply() }
 }

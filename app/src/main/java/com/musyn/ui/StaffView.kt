@@ -50,27 +50,32 @@ fun rememberBravura(): Typeface {
     return remember { ResourcesCompat.getFont(context, R.font.bravura) ?: Typeface.DEFAULT }
 }
 
-private data class Ghost(val system: Int, val pos: Int, val x: Float)
+private data class Ghost(val system: Int, val staff: Int, val pos: Int, val x: Float)
 
 /**
  * Pentagrama con desplazamiento vertical.
- * - Toque sobre una nota: la selecciona.
- * - Toque en un hueco: inserta una nota en esa altura y posición.
- * - Mantener pulsado y deslizar: vista previa de la altura; al soltar se inserta.
+ * - Toque sobre una nota: la selecciona. Mantener pulsada otra nota: selecciona el fragmento.
+ * - Toque en la columna de la nota seleccionada: añade o quita una nota del acorde.
+ * - Toque en un hueco: inserta una nota. Mantener y deslizar: vista previa de la altura.
  */
 @Composable
 fun StaffView(
-    idea: Idea,
+    idea: Idea,          // idea tal como se muestra (puede estar transportada para el instrumento)
     ui: EditorUi,
     solfege: Boolean,
-    onSelect: (Int) -> Unit,
-    onInsert: (index: Int, diatonic: Int) -> Unit,
+    onSelect: (Int, Int) -> Unit,
+    onExtend: (Int, Int) -> Unit,
+    onInsert: (staff: Int, index: Int, diatonic: Int) -> Unit,
+    onToggleChordNote: (staff: Int, index: Int, diatonic: Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val typeface = rememberBravura()
     val density = LocalDensity.current
     val select by rememberUpdatedState(onSelect)
+    val extend by rememberUpdatedState(onExtend)
     val insert by rememberUpdatedState(onInsert)
+    val toggle by rememberUpdatedState(onToggleChordNote)
+    val uiNow by rememberUpdatedState(ui)
     var ghost by remember { mutableStateOf<Ghost?>(null) }
 
     BoxWithConstraints(modifier.fillMaxSize().background(Color.White)) {
@@ -82,22 +87,21 @@ fun StaffView(
         val scroll = rememberScrollState()
         val viewportH = constraints.maxHeight.toFloat()
 
-        // Mantener visible la nota que suena o el cursor
-        LaunchedEffect(ui.playing, ui.cursor, layout) {
+        LaunchedEffect(ui.playing, ui.cursor, ui.staff, layout) {
             val target = ui.playing ?: if (ui.isPlaying) null else (ui.cursor - 1).coerceAtLeast(0)
-            if (target != null && layout.boxes.isNotEmpty() && viewportH > 0f) {
-                val b = layout.boxes.getOrNull(target) ?: layout.boxes.last()
+            val staff = if (ui.playing != null) 0 else ui.staff
+            val b = target?.let { layout.box(staff, it) ?: layout.boxes.getOrNull(staff)?.lastOrNull() }
+            if (b != null && viewportH > 0f) {
                 val sys = layout.systems[b.system]
-                val top = sys.top
-                val bottom = sys.bottom
-                if (top < scroll.value || bottom > scroll.value + viewportH) {
-                    scroll.animateScrollTo((top - 8f).toInt().coerceAtLeast(0))
+                if (sys.top < scroll.value || sys.bottom > scroll.value + viewportH) {
+                    scroll.animateScrollTo((sys.top - 8f).toInt().coerceAtLeast(0))
                 }
             }
         }
 
         fun ghostLabel(g: Ghost): String {
-            val d = idea.clef.bottomLineDiatonic + g.pos
+            val clef = StaffLayout.clefOf(idea, g.staff)
+            val d = clef.bottomLineDiatonic + g.pos
             val step = Step.fromDiatonic(d)
             val alter = ui.pendingAlter ?: KeySig.alterFor(step, idea.keyFifths)
             return Names.pitch(Pitch.fromDiatonic(d, alter), solfege)
@@ -112,37 +116,70 @@ fun StaffView(
                         awaitEachGesture {
                             val down = awaitFirstDown(requireUnconsumed = false)
                             val start = down.position
+                            val longMs = viewConfiguration.longPressTimeoutMillis
                             val hit = layout.hitEvent(start.x, start.y)
+                            val sys = layout.systemNear(start.y)
+                            val cur = uiNow
                             if (hit != null) {
-                                if (waitForUpOrCancellation() != null) select(hit)
+                                val (hs, hi) = hit
+                                var cancelled = false
+                                val up = withTimeoutOrNull(longMs) {
+                                    val u = waitForUpOrCancellation()
+                                    if (u == null) cancelled = true
+                                    u
+                                }
+                                if (cancelled) return@awaitEachGesture
+                                if (up == null) {
+                                    // pulsación larga: ampliar selección
+                                    extend(hs, hi)
+                                    waitForUpOrCancellation()
+                                    return@awaitEachGesture
+                                }
+                                if (sys != null && cur.explicitSelection && cur.selected == hi && cur.staff == hs) {
+                                    val pos = layout.staffPosAt(sys, hs, start.y)
+                                    val b = layout.box(hs, hi)
+                                    val onMain = b?.staffPos == pos
+                                    if (!onMain && b != null && b.heads.isNotEmpty()) {
+                                        toggle(hs, hi, StaffLayout.clefOf(idea, hs).bottomLineDiatonic + pos)
+                                        return@awaitEachGesture
+                                    }
+                                }
+                                select(hs, hi)
                                 return@awaitEachGesture
                             }
-                            val sys = layout.systemNear(start.y) ?: return@awaitEachGesture
+                            if (sys == null) return@awaitEachGesture
+                            val staff = layout.staffNear(sys, start.y)
+                            val sel = cur.selected
+                            if (sel != null && cur.explicitSelection && cur.staff == staff && layout.columnHit(start.x, staff, sel)) {
+                                if (waitForUpOrCancellation() != null) {
+                                    val pos = layout.staffPosAt(sys, staff, start.y)
+                                    toggle(staff, sel, StaffLayout.clefOf(idea, staff).bottomLineDiatonic + pos)
+                                }
+                                return@awaitEachGesture
+                            }
                             var cancelled = false
-                            val quickUp = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
-                                val up = waitForUpOrCancellation()
-                                if (up == null) cancelled = true
-                                up
+                            val quickUp = withTimeoutOrNull(longMs) {
+                                val u = waitForUpOrCancellation()
+                                if (u == null) cancelled = true
+                                u
                             }
                             if (quickUp != null) {
-                                // toque breve: insertar directamente
-                                val pos = layout.staffPosAt(sys, start.y)
-                                insert(layout.insertionIndex(sys, start.x), idea.clef.bottomLineDiatonic + pos)
+                                val pos = layout.staffPosAt(sys, staff, start.y)
+                                insert(staff, layout.insertionIndex(sys, staff, start.x), StaffLayout.clefOf(idea, staff).bottomLineDiatonic + pos)
                                 return@awaitEachGesture
                             }
-                            // el gesto se convirtió en desplazamiento: no insertar
                             if (cancelled) return@awaitEachGesture
-                            var g = Ghost(sys.index, layout.staffPosAt(sys, start.y), start.x)
+                            var g = Ghost(sys.index, staff, layout.staffPosAt(sys, staff, start.y), start.x)
                             ghost = g
                             while (true) {
                                 val ev = awaitPointerEvent()
                                 val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
                                 if (!ch.pressed) {
                                     ghost = null
-                                    insert(layout.insertionIndex(sys, g.x), idea.clef.bottomLineDiatonic + g.pos)
+                                    insert(staff, layout.insertionIndex(sys, staff, g.x), StaffLayout.clefOf(idea, staff).bottomLineDiatonic + g.pos)
                                     break
                                 }
-                                g = Ghost(sys.index, layout.staffPosAt(sys, ch.position.y), ch.position.x)
+                                g = Ghost(sys.index, staff, layout.staffPosAt(sys, staff, ch.position.y), ch.position.x)
                                 ghost = g
                                 ch.consume()
                             }
@@ -152,17 +189,23 @@ fun StaffView(
             ) {
                 drawIntoCanvas { c ->
                     val gh = ghost
+                    val r = ui.range
                     StaffDrawer.draw(
                         c.nativeCanvas, layout,
                         DrawState(
                             selected = ui.selected,
+                            selectedStaff = ui.staff,
                             playing = ui.playing,
                             cursor = if (ui.isPlaying) null else ui.cursor,
+                            cursorStaff = ui.staff,
                             ghostSystem = gh?.system,
+                            ghostStaff = gh?.staff ?: 0,
                             ghostPos = gh?.pos ?: 0,
                             ghostX = gh?.x ?: 0f,
                             ghostLabel = gh?.let { ghostLabel(it) } ?: "",
                             tupletPending = ui.tuplet != null,
+                            rangeFrom = r?.first,
+                            rangeTo = r?.last,
                         ),
                     )
                 }

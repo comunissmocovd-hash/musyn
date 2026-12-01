@@ -81,11 +81,36 @@ object Transposer {
     }
 
     fun transposeBy(idea: Idea, steps: Int, semis: Int, newFifths: Int): Idea {
-        val events = idea.events.map { e ->
+        fun map(list: List<NoteEvent>) = list.map { e ->
             val p = e.pitch?.let { transposePitch(it, steps, semis) }
             val c = e.chord?.let { it.copy(text = transposeChordText(it.text, steps, semis)) }
-            e.copy(pitch = p, chord = c)
+            e.copy(pitch = p, chord = c, extra = e.extra.map { transposePitch(it, steps, semis) })
         }
-        return idea.copy(events = events, keyFifths = newFifths)
+        return idea.copy(events = map(idea.events), lower = map(idea.lower), keyFifths = newFifths)
+    }
+
+    /** Intervalo efectivo (pasos, semitonos) y armadura escrita para un instrumento transpositor. */
+    fun writtenInterval(idea: Idea, inst: TransposingInstrument): Triple<Int, Int, Int> {
+        var steps = inst.steps
+        val semis = inst.semis
+        val shift = Math.floorMod(semis * 7 + 6, 12) - 6
+        var f = idea.keyFifths + shift
+        if (f > 7) { f -= 12; steps += 1 }
+        if (f < -7) { f += 12; steps -= 1 }
+        return Triple(steps, semis, f)
+    }
+
+    /** Partitura escrita para el instrumento (lo que lee el músico). */
+    fun toWritten(idea: Idea, inst: TransposingInstrument): Idea {
+        if (inst == TransposingInstrument.CONCERT) return idea
+        val (steps, semis, f) = writtenInterval(idea, inst)
+        return transposeBy(idea, steps, semis, f)
+    }
+
+    /** Altura real a partir de la escrita. */
+    fun toConcert(idea: Idea, inst: TransposingInstrument, written: Pitch): Pitch {
+        if (inst == TransposingInstrument.CONCERT) return written
+        val (steps, semis, _) = writtenInterval(idea, inst)
+        return transposePitch(written, -steps, -semis)
     }
 }

@@ -17,10 +17,13 @@ stop() { adb shell am force-stop com.musyn; sleep 1; }
 
 adb shell $A; shot 01_lista_vacia 4
 stop; adb shell $A --ez musyn.demo true; shot 02_editor_demo 5
-for d in settings transpose export chord tuplet; do
+for d in settings transpose export chord tuplet marks tools view sections; do
   stop; adb shell $A --ez musyn.demo true --es musyn.dialog $d; shot "03_dialogo_$d" 5
 done
-stop; adb shell $A --ez musyn.demo true --ez musyn.autoplay true; shot 04_reproduciendo_a 2; shot 04_reproduciendo_b 3
+stop; adb shell $A --ez musyn.demo true --ez musyn.autoplay true; shot 04_reproduciendo_a 3; shot 04_reproduciendo_b 3
+stop; adb shell $A --ez musyn.demo true --ez musyn.piano true; shot 09_piano 5
+stop; adb shell $A --ez musyn.demo true --ez musyn.piano true --ez musyn.autoplay true; shot 09_piano_sonando 4
+stop; adb shell $A --ez musyn.demo true --ez musyn.piano true --es musyn.dialog chord; shot 09_piano_acorde 5
 # toques en el pentagrama y botones: insertar notas en una idea nueva
 stop; adb shell $A; sleep 3
 W=$(adb shell wm size | grep -o '[0-9]*x[0-9]*' | tail -1); WX=${W%x*}; WY=${W#*x}

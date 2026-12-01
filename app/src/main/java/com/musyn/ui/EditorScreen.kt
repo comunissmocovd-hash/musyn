@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -83,6 +84,13 @@ fun EditorScreen(
     var showTranspose by remember { mutableStateOf(false) }
     var showExport by remember { mutableStateOf(false) }
     var showTupletCustom by remember { mutableStateOf(false) }
+    var showMarks by remember { mutableStateOf(false) }
+    var showTools by remember { mutableStateOf(false) }
+    var showView by remember { mutableStateOf(false) }
+    var showSections by remember { mutableStateOf(false) }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val prefs = remember { com.musyn.storage.AppPrefs(context) }
+    var hqSound by remember { mutableStateOf(prefs.highQualitySound) }
 
     // Apertura directa de un diálogo o reproducción (usado por las pruebas automáticas)
     var initialDone by remember { mutableStateOf(false) }
@@ -93,8 +101,12 @@ fun EditorScreen(
                 "settings" -> showSettings = true
                 "transpose" -> showTranspose = true
                 "export" -> showExport = true
-                "chord" -> { vm.select(0); chordIndex = 0 }
+                "chord" -> { vm.select(0, 0); chordIndex = 0 }
                 "tuplet" -> showTupletCustom = true
+                "marks" -> { vm.select(0, 0); showMarks = true }
+                "tools" -> showTools = true
+                "view" -> showView = true
+                "sections" -> showSections = true
             }
             if (autoplay) vm.play(fromCursor = false)
         }
@@ -126,6 +138,13 @@ fun EditorScreen(
                         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                             DropdownMenuItem(text = { Text("▶ Reproducir desde la nota seleccionada") }, onClick = { menu = false; vm.play(fromCursor = true) })
                             DropdownMenuItem(text = { Text("Ajustes de la idea (clave, compás, sonido…)") }, onClick = { menu = false; showSettings = true })
+                            DropdownMenuItem(text = { Text("Herramientas (motivos, 2ª voz, modos)…") }, onClick = { menu = false; showTools = true })
+                            DropdownMenuItem(text = { Text("Ver (diagramas, análisis, transporte)…") }, onClick = { menu = false; showView = true })
+                            DropdownMenuItem(text = { Text("Secciones…") }, onClick = { menu = false; showSections = true })
+                            DropdownMenuItem(
+                                text = { Text(if (hqSound) "Sonido: alta calidad ✓" else "Sonido: sintetizador del sistema") },
+                                onClick = { menu = false; hqSound = !hqSound; prefs.highQualitySound = hqSound },
+                            )
                             DropdownMenuItem(text = { Text("Renombrar") }, onClick = { menu = false; showRename = true })
                             DropdownMenuItem(text = { Text("Transponer…") }, onClick = { menu = false; showTranspose = true })
                             DropdownMenuItem(text = { Text("Exportar / compartir…") }, onClick = { menu = false; showExport = true })
@@ -163,10 +182,14 @@ fun EditorScreen(
                     vm = vm,
                     onChord = { vm.targetIndex()?.let { chordIndex = it } },
                     onLyric = {
-                        val t = vm.targetIndex()
-                        lyricIndex = t?.let { start -> nextNote(idea, start, 0) }
+                        if (ui.staff != 0) vm.showMessage("La letra va en el pentagrama superior")
+                        else {
+                            val t = vm.targetIndex()
+                            lyricIndex = t?.let { start -> nextNote(idea, start, 0) }
+                        }
                     },
                     onTupletCustom = { showTupletCustom = true },
+                    onMarks = { if (vm.targetIndex() != null) showMarks = true else vm.showMessage("Selecciona una nota") },
                 )
             }
         },
@@ -174,12 +197,15 @@ fun EditorScreen(
         if (idea == null) {
             Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
         } else {
+            val shown = remember(idea) { com.musyn.model.Transposer.toWritten(idea, idea.view.transposing) }
             StaffView(
-                idea = idea,
+                idea = shown,
                 ui = ui,
                 solfege = solfege,
                 onSelect = vm::select,
+                onExtend = vm::extendSelection,
                 onInsert = vm::insertAt,
+                onToggleChordNote = vm::toggleChordNote,
                 modifier = Modifier.padding(padding),
             )
         }
@@ -187,6 +213,43 @@ fun EditorScreen(
 
     if (idea == null) return
 
+    if (showMarks) {
+        val idx = vm.targetIndex()
+        val ev = idx?.let { idea.staff(ui.staff).getOrNull(it) }
+        if (ev == null) showMarks = false else MarksDialog(
+            event = ev,
+            marks = vm.marksOfTarget(),
+            nextRehearsal = vm.nextRehearsal(),
+            hasRange = ui.range != null,
+            onDismiss = { showMarks = false },
+            onDynamic = vm::setDynamic,
+            onHairpin = vm::setHairpin,
+            onArticulation = vm::toggleArticulation,
+            onSlur = vm::toggleSlur,
+            onMarks = vm::updateMarks,
+        )
+    }
+    if (showTools) {
+        ToolsDialog(
+            idea = idea, solfege = solfege, hasRange = ui.range != null,
+            onDismiss = { showTools = false },
+            onMotif = { op -> showTools = false; vm.applyMotif(op) },
+            onSecondVoice = { k -> showTools = false; vm.secondVoice(k) },
+            onMode = { m -> showTools = false; vm.changeMode(m) },
+            onClearExtras = { showTools = false; vm.clearExtras() },
+        )
+    }
+    if (showView) {
+        ViewDialog(idea, onDismiss = { showView = false }) { updated -> showView = false; vm.updateIdea { updated } }
+    }
+    if (showSections) {
+        SectionsDialog(
+            idea = idea,
+            onDismiss = { showSections = false },
+            onGo = { i -> showSections = false; vm.select(0, i) },
+            onPlay = { i -> showSections = false; vm.playSection(i) },
+        )
+    }
     if (showSettings) {
         IdeaSettingsDialog(idea, solfege, onDismiss = { showSettings = false }) { updated ->
             showSettings = false
@@ -200,12 +263,16 @@ fun EditorScreen(
         }
     }
     chordIndex?.let { idx ->
-        val e = idea.events.getOrNull(idx)
+        val staffEvents = idea.staff(ui.staff)
+        val e = staffEvents.getOrNull(idx)
         if (e == null) { chordIndex = null; return@let }
+        val nextChord = (idx + 1 until staffEvents.size).firstNotNullOfOrNull { staffEvents[it].chord?.text }
         ChordDialog(
             initial = e.chord,
             keyFifths = idea.keyFifths,
             solfege = solfege,
+            mode = idea.mode,
+            nextChord = nextChord,
             onPreview = vm::previewChord,
             onDismiss = { chordIndex = null },
             onConfirm = { c -> chordIndex = null; vm.setChord(idx, c) },
@@ -280,6 +347,7 @@ private fun Controls(
     onChord: () -> Unit,
     onLyric: () -> Unit,
     onTupletCustom: () -> Unit,
+    onMarks: () -> Unit,
 ) {
     val typeface = rememberBravura()
     var tupletMenu by remember { mutableStateOf(false) }
@@ -288,7 +356,15 @@ private fun Controls(
             Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 6.dp, vertical = 4.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            StatusLine(ui, idea, solfege)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) { StatusLine(ui, idea, solfege) }
+                if (idea.grandStaff) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.width(120.dp)) {
+                        Key(selected = ui.staff == 0, onClick = { vm.setStaff(0) }) { Text("Arriba", fontSize = 12.sp) }
+                        Key(selected = ui.staff == 1, onClick = { vm.setStaff(1) }) { Text("Abajo", fontSize = 12.sp) }
+                    }
+                }
+            }
             HorizontalDivider()
             // Duraciones, puntillo y silencio
             KeyRow {
@@ -321,11 +397,12 @@ private fun Controls(
                 Key(onClick = { vm.moveDiatonic(1) }, enabled = ui.selected != null) { Text("▲", fontSize = 16.sp) }
                 Key(onClick = { vm.moveOctave(-1) }, enabled = ui.selected != null) { Text("8▼", fontSize = 13.sp) }
                 Key(onClick = { vm.moveOctave(1) }, enabled = ui.selected != null) { Text("8▲", fontSize = 13.sp) }
+                Key(onClick = onMarks, weight = 1.4f) { Text("Marcas", fontSize = 12.sp) }
             }
             KeyRow {
                 Key(onClick = { vm.moveSelection(-1) }) { Text("◀", fontSize = 16.sp) }
                 Key(onClick = { vm.moveSelection(1) }) { Text("▶", fontSize = 16.sp) }
-                val tieOn = ui.selected?.let { idea.events.getOrNull(it)?.tieToNext } == true
+                val tieOn = ui.selected?.let { idea.staff(ui.staff).getOrNull(it)?.tieToNext } == true
                 Key(onClick = vm::toggleTie, selected = tieOn) { Text("⁀", fontSize = 22.sp, fontWeight = FontWeight.Bold) }
                 Key(onClick = { if (ui.tuplet != null) vm.cancelTuplet() else tupletMenu = true }, selected = ui.tuplet != null) {
                     Text(ui.tuplet?.label ?: "3⌐", fontSize = 15.sp, fontWeight = FontWeight.Bold)
@@ -366,10 +443,10 @@ private fun Controls(
 @Composable
 private fun StatusLine(ui: EditorUi, idea: Idea, solfege: Boolean) {
     val overflow = remember(idea) { Durations.hasOverflow(idea) }
-    val sel = ui.selected?.let { idea.events.getOrNull(it) }
+    val sel = ui.selected?.let { idea.staff(ui.staff).getOrNull(it) }
     val text = buildString {
         if (sel != null) {
-            append(sel.pitch?.let { Names.pitch(it, solfege) } ?: "Silencio")
+            append(if (sel.pitch == null) "Silencio" else sel.pitches.joinToString("+") { Names.pitch(it, solfege) })
             append(" · ").append(sel.value.label.lowercase())
             if (sel.dots > 0) append(if (sel.dots == 1) " con puntillo" else " doble puntillo")
             sel.chord?.let { append(" · ").append(it.text) }

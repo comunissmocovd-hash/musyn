@@ -64,6 +64,8 @@ fun ChordDialog(
     initial: ChordInstance?,
     keyFifths: Int,
     solfege: Boolean,
+    mode: com.musyn.model.Mode = com.musyn.model.Mode.MAJOR,
+    nextChord: String? = null,
     onPreview: (String, Voicing) -> Unit,
     onDismiss: () -> Unit,
     onConfirm: (ChordInstance?) -> Unit,
@@ -101,7 +103,7 @@ fun ChordDialog(
                 )
                 Text("De la tonalidad", style = MaterialTheme.typography.labelMedium)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    KeySig.diatonicChords(keyFifths).forEach { c ->
+                    KeySig.diatonicChords(keyFifths, mode).forEach { c ->
                         AssistChip(onClick = { text = c; onPreview(c, voicing) }, label = { Text(c) })
                     }
                 }
@@ -121,6 +123,26 @@ fun ChordDialog(
                 Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = { onPreview(text, voicing) }, enabled = parsed != null && !parsed.noChord) { Text("▶ Escuchar") }
                     if (initial != null) OutlinedButton(onClick = { onConfirm(null) }) { Text("Quitar") }
+                }
+                if (parsed != null && !parsed.noChord) {
+                    val an = remember(text, keyFifths, mode) { com.musyn.model.Harmony.analyze(parsed, keyFifths, mode) }
+                    an?.let {
+                        Text("Análisis: $it", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp))
+                    }
+                    val guitar = remember(text) { com.musyn.model.Diagrams.fingering(text, com.musyn.model.DiagramType.GUITAR) }
+                    val uke = remember(text) { com.musyn.model.Diagrams.fingering(text, com.musyn.model.DiagramType.UKULELE) }
+                    fun fmt(f: com.musyn.model.Diagrams.Fingering?) = f?.frets?.joinToString(" ") { if (it < 0) "x" else it.toString() } ?: "—"
+                    Text("Guitarra (6ª→1ª): ${fmt(guitar)}   ·   Ukelele: ${fmt(uke)}", style = MaterialTheme.typography.bodySmall)
+                    val next = nextChord?.let { ChordParser.parse(it) }
+                    val sugg = remember(text, nextChord, keyFifths, mode) { com.musyn.model.Harmony.reharmonize(parsed, next, keyFifths, mode) }
+                    if (sugg.isNotEmpty()) {
+                        Text("Rearmonizar", style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = 8.dp))
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            sugg.forEach { sg ->
+                                AssistChip(onClick = { text = sg.text; onPreview(sg.text, voicing) }, label = { Text("${sg.text} · ${sg.label}") })
+                            }
+                        }
+                    }
                 }
             }
         },
@@ -224,13 +246,23 @@ fun IdeaSettingsDialog(idea: Idea, solfege: Boolean, onDismiss: () -> Unit, onCo
                 Section("Clave")
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Clef.entries.forEach { c ->
-                        FilterChip(selected = d.clef == c, onClick = { d = d.copy(clef = c) }, label = { Text(c.label) })
+                        FilterChip(selected = d.clef == c, enabled = !d.grandStaff, onClick = { d = d.copy(clef = c) }, label = { Text(c.label) })
                     }
                 }
 
-                Section("Armadura")
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Doble pentagrama (piano)", modifier = Modifier.weight(1f))
+                    Switch(checked = d.grandStaff, onCheckedChange = { d = d.copy(grandStaff = it, clef = if (it) Clef.TREBLE else d.clef) })
+                }
+
+                Section("Tonalidad")
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    com.musyn.model.Mode.entries.forEach { m ->
+                        FilterChip(selected = d.mode == m, onClick = { d = d.copy(mode = m) }, label = { Text(m.label) })
+                    }
+                }
                 Stepper(
-                    label = KeySig.name(d.keyFifths, solfege),
+                    label = KeySig.name(d.keyFifths, solfege, d.mode),
                     onMinus = { if (d.keyFifths > -7) d = d.copy(keyFifths = d.keyFifths - 1) },
                     onPlus = { if (d.keyFifths < 7) d = d.copy(keyFifths = d.keyFifths + 1) },
                 )
@@ -271,6 +303,20 @@ fun IdeaSettingsDialog(idea: Idea, solfege: Boolean, onDismiss: () -> Unit, onCo
                     )
                 }
 
+                Section("Anacrusa")
+                Stepper(
+                    label = if (d.pickup == 0) "Sin anacrusa" else "${d.pickup} × 1/${d.timeDen}",
+                    onMinus = { if (d.pickup > 0) d = d.copy(pickup = d.pickup - 1) },
+                    onPlus = { if (d.pickup < d.timeNum - 1) d = d.copy(pickup = d.pickup + 1) },
+                )
+
+                Section("Notas de la idea")
+                OutlinedTextField(
+                    value = d.notes, onValueChange = { d = d.copy(notes = it) },
+                    label = { Text("Ideas, estructura, recordatorios…") },
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 80.dp),
+                )
+
                 Section("Reproducción")
                 Text("Tempo: ♩ = ${pb.tempo}")
                 Slider(
@@ -283,8 +329,38 @@ fun IdeaSettingsDialog(idea: Idea, solfege: Boolean, onDismiss: () -> Unit, onCo
                         FilterChip(selected = pb.pattern == p, onClick = { d = d.copy(playback = pb.copy(pattern = p)) }, label = { Text(p.label) })
                     }
                 }
+                Text("Swing", style = MaterialTheme.typography.labelMedium)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    com.musyn.model.Swing.entries.forEach { sw ->
+                        FilterChip(selected = pb.swing == sw, onClick = { d = d.copy(playback = pb.copy(swing = sw)) }, label = { Text(sw.label) })
+                    }
+                }
+                Text("Batería", style = MaterialTheme.typography.labelMedium)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    com.musyn.model.DrumStyle.entries.forEach { ds ->
+                        FilterChip(selected = pb.drums == ds, onClick = { d = d.copy(playback = pb.copy(drums = ds)) }, label = { Text(ds.label) })
+                    }
+                }
+                if (pb.drums != com.musyn.model.DrumStyle.NONE) VolumeSlider(pb.drumVolume) { d = d.copy(playback = pb.copy(drumVolume = it)) }
+                Text("Línea de bajo", style = MaterialTheme.typography.labelMedium)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    com.musyn.model.BassStyle.entries.forEach { bs ->
+                        FilterChip(selected = pb.bassStyle == bs, onClick = { d = d.copy(playback = pb.copy(bassStyle = bs)) }, label = { Text(bs.label) })
+                    }
+                }
+                Text("Disposición de los acordes", style = MaterialTheme.typography.labelMedium)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    com.musyn.model.VoicingStyle.entries.forEach { vs ->
+                        FilterChip(selected = pb.voicingStyle == vs, onClick = { d = d.copy(playback = pb.copy(voicingStyle = vs)) }, label = { Text(vs.label) })
+                    }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Humanizar (pequeñas variaciones)", modifier = Modifier.weight(1f))
+                    Switch(checked = pb.humanize, onCheckedChange = { d = d.copy(playback = pb.copy(humanize = it)) })
+                }
                 InstrumentPicker("Melodía", pb.melodyInstrument) { d = d.copy(playback = pb.copy(melodyInstrument = it)) }
                 VolumeSlider(pb.melodyVolume) { d = d.copy(playback = pb.copy(melodyVolume = it)) }
+                if (d.grandStaff) InstrumentPicker("Pentagrama inferior", pb.lowerInstrument) { d = d.copy(playback = pb.copy(lowerInstrument = it)) }
                 InstrumentPicker("Acordes", pb.chordInstrument) { d = d.copy(playback = pb.copy(chordInstrument = it)) }
                 VolumeSlider(pb.chordVolume) { d = d.copy(playback = pb.copy(chordVolume = it)) }
                 Row(verticalAlignment = Alignment.CenterVertically) {

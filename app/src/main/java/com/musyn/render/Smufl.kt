@@ -15,6 +15,10 @@ object Smufl {
     const val DOUBLE_SHARP = ""
     const val DOUBLE_FLAT = ""
     const val DOT = ""
+    const val BRACE = "\uE000"
+    const val SEGNO = "\uE047"
+    const val CODA = "\uE048"
+    const val MET_QUARTER = "\uECA5"
 
     fun timeDigit(d: Int) = (0xE080 + d).toChar().toString()
 

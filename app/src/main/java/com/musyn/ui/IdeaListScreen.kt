@@ -104,6 +104,14 @@ fun IdeaListScreen(solfege: Boolean, onToggleNaming: () -> Unit, onOpen: (String
                                 onClick = { menuOpen = false; importLauncher.launch(arrayOf("*/*")) },
                             )
                             DropdownMenuItem(text = { Text("Crear idea de ejemplo") }, onClick = { menuOpen = false; createDemo() })
+                            DropdownMenuItem(text = { Text("Crear ejemplo de piano") }, onClick = {
+                                menuOpen = false
+                                scope.launch {
+                                    val demo = DemoIdea.createPiano()
+                                    withContext(Dispatchers.IO) { repo.save(demo) }
+                                    onOpen(demo.id)
+                                }
+                            })
                         }
                     }
                 },
@@ -212,7 +220,7 @@ private fun IdeaCard(
             Column(Modifier.weight(1f)) {
                 Text(idea.title, style = MaterialTheme.typography.titleMedium)
                 Text(
-                    "${idea.clef.label} · ${KeySig.name(idea.keyFifths, solfege)} · ${idea.timeNum}/${idea.timeDen}",
+                    "${idea.clef.label} · ${KeySig.name(idea.keyFifths, solfege, idea.mode)} · ${idea.timeNum}/${idea.timeDen}",
                     style = MaterialTheme.typography.bodySmall,
                 )
                 Text("$notes notas · $chords acordes · $date", style = MaterialTheme.typography.bodySmall)

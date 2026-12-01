@@ -269,6 +269,34 @@ object ChordVoicer {
         return best
     }
 
+    /** Disposición que se mueve lo mínimo respecto a la anterior (conducción de voces). */
+    fun voiceNear(chord: ParsedChord, voicing: Voicing, previous: List<Int>?): List<Int> {
+        if (previous.isNullOrEmpty()) return voice(chord, voicing, null)
+        if (chord.noChord || chord.intervals.isEmpty()) return emptyList()
+        var intervals = chord.intervals
+        if (voicing == Voicing.REDUCED && intervals.size > 4) intervals = intervals.sortedBy { priority(it) }.take(4)
+        val pcs = intervals.map { Math.floorMod(chord.rootPc + it, 12) }.distinct()
+        var best: List<Int> = emptyList()
+        var bestScore = Double.MAX_VALUE
+        val prevCenter = previous.average()
+        for (low in 48..64) {
+            val notes = pcs.map { pc -> low + Math.floorMod(pc - low, 12) }.sorted()
+            val move = notes.sumOf { n -> previous.minOf { Math.abs(it - n) }.toDouble() }
+            val score = move + Math.abs(notes.average() - prevCenter) * 0.5 + Math.abs(notes.average() - 62) * 0.15
+            if (score < bestScore) { bestScore = score; best = notes }
+        }
+        return best
+    }
+
+    /** Disposición abierta "drop 2": la segunda voz más aguda baja una octava. */
+    fun drop2(notes: List<Int>): List<Int> {
+        if (notes.size < 3) return notes
+        val s = notes.sorted().toMutableList()
+        val second = s.removeAt(s.size - 2)
+        s.add(second - 12)
+        return s.sorted()
+    }
+
     /** Bajo en la octava 2 (C2–B2). */
     fun bass(chord: ParsedChord): Int = 36 + chord.bassPc
 
