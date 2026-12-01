@@ -94,7 +94,7 @@ object Abc {
                     if (!tiedFromPrev) {
                         val l = e.lyric
                         if (l.isNullOrEmpty()) words.append("* ")
-                        else if (l.endsWith("-")) words.append(l.removeSuffix("-").replace(" ", "~")).append("- ")
+                        else if (l.endsWith("-")) words.append(l.removeSuffix("-").replace(" ", "~")).append("-")
                         else words.append(l.replace(" ", "~")).append(' ')
                     }
                 }

@@ -283,7 +283,8 @@ class StaffLayout(
                 val sum = mIdx.sumOf { measureWidth(measures[it]).toDouble() }.toFloat()
                 val nCols = mIdx.sumOf { measures[it].events.size }
                 val shrink = if (sum > avail) avail / sum else 1f
-                val extra = if (!last && sum < avail && nCols > 0) (avail - sum) / nCols else 0f
+                val justify = !last || sum > avail * 0.65f
+                val extra = if (justify && sum < avail && nCols > 0) (avail - sum) / nCols else 0f
 
                 var x = headerEnd
                 val bars = mutableListOf<Barline>()
@@ -305,6 +306,7 @@ class StaffLayout(
                             eventEnd = max(eventEnd, ei + 1)
                         }
                         x += 0.5f * sp * shrink
+                        if (last && mi == mIdx.last()) x += 0.6f * sp
                     }
                     bars.add(Barline(min(x, right), m.overflow))
                 }
@@ -389,9 +391,11 @@ object StaffDrawer {
             // líneas
             line.color = Color.BLACK
             line.strokeWidth = 0.13f * sp
+            val isLastSystem = sys.index == layout.systems.size - 1
+            val staffEnd = if (isLastSystem) (sys.barlines.lastOrNull()?.x ?: sys.x1) else sys.x1
             for (l in 0..4) {
                 val ly = sys.staffTop + l * sp
-                canvas.drawLine(sys.x0, ly, sys.x1, ly, line)
+                canvas.drawLine(sys.x0, ly, staffEnd, ly, line)
             }
             // número de compás
             if (sys.index > 0) {
@@ -421,11 +425,15 @@ object StaffDrawer {
             for ((bi, b) in sys.barlines.withIndex()) {
                 val isFinal = sys.index == layout.systems.size - 1 && bi == sys.barlines.size - 1
                 line.color = if (b.overflow) ERROR else Color.BLACK
-                line.strokeWidth = if (b.overflow) 0.3f * sp else 0.16f * sp
-                canvas.drawLine(b.x, sys.staffTop, b.x, sys.staffBottom, line)
-                if (isFinal && !b.overflow && b.x > sys.x1 - 0.6f * sp) {
+                if (isFinal) {
+                    // doble barra final (fina + gruesa)
+                    line.strokeWidth = 0.16f * sp
+                    canvas.drawLine(b.x - 0.75f * sp, sys.staffTop, b.x - 0.75f * sp, sys.staffBottom, line)
                     line.strokeWidth = 0.5f * sp
                     canvas.drawLine(b.x - 0.25f * sp, sys.staffTop, b.x - 0.25f * sp, sys.staffBottom, line)
+                } else {
+                    line.strokeWidth = if (b.overflow) 0.3f * sp else 0.16f * sp
+                    canvas.drawLine(b.x, sys.staffTop, b.x, sys.staffBottom, line)
                 }
             }
             // eventos

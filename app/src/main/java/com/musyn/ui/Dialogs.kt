@@ -82,7 +82,7 @@ fun ChordDialog(
                     value = text,
                     onValueChange = { text = it },
                     singleLine = true,
-                    label = { Text("Cifrado americano (ej. Am7, G7/B, C7(b9,#11))") },
+                    label = { Text("Cifrado (ej. Am7, G7/B)") },
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None),
                     modifier = Modifier.fillMaxWidth(),
                 )
