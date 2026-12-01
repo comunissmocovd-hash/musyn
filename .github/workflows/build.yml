@@ -11,6 +11,8 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    outputs:
+      ok: ${{ steps.build.outputs.ok }}
     steps:
       - uses: actions/checkout@v4
 
@@ -21,23 +23,51 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
-      - name: Compilar APK
+      - name: Compilar y probar
+        id: build
         run: |
           chmod +x gradlew
-          ./gradlew assembleDebug --stacktrace
+          set +e
+          ./gradlew assembleDebug testDebugUnitTest --stacktrace --continue > build.log 2>&1
+          status=$?
+          tail -n 60 build.log
+          echo "status=$status" >> build.log
+          if [ $status -eq 0 ]; then echo "ok=true" >> $GITHUB_OUTPUT; else echo "ok=false" >> $GITHUB_OUTPUT; fi
+          exit 0
+
+      - name: Publicar registro en la rama ci-log
+        if: always()
+        run: |
+          mkdir -p /tmp/log
+          cp build.log /tmp/log/ || true
+          grep -E "^e: |error:|FAILED|warning:.*unchecked" build.log > /tmp/log/errors.txt || true
+          if [ -d app/build/test-results ]; then cp -r app/build/test-results /tmp/log/; fi
+          if [ -d app/build/test-out ]; then cp -r app/build/test-out /tmp/log/; fi
+          cd /tmp/log
+          echo "${{ github.sha }} run ${{ github.run_number }} build" > SOURCE
+          git init -q -b ci-log
+          git config user.name "ci"
+          git config user.email "ci@users.noreply.github.com"
+          git add -A
+          git commit -q -m "build ${{ github.sha }} run ${{ github.run_number }}"
+          git push -q -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}" ci-log
+
+      - name: Fallar si la compilación falló
+        if: steps.build.outputs.ok != 'true'
+        run: exit 1
 
       - name: Renombrar APK
-        run: cp app/build/outputs/apk/debug/app-debug.apk IdeaMusical-${{ github.run_number }}.apk
+        run: cp app/build/outputs/apk/debug/app-debug.apk Musyn-${{ github.run_number }}.apk
 
       - uses: actions/upload-artifact@v4
         with:
-          name: IdeaMusical-apk
-          path: IdeaMusical-*.apk
+          name: Musyn-apk
+          path: Musyn-*.apk
 
       - name: Publicar versión descargable
         uses: softprops/action-gh-release@v2
         with:
           tag_name: build-${{ github.run_number }}
-          name: Idea Musical (build ${{ github.run_number }})
+          name: Musyn (build ${{ github.run_number }})
           prerelease: true
-          files: IdeaMusical-*.apk
+          files: Musyn-*.apk
